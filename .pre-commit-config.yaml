@@ -1,0 +1,75 @@
+---
+# Local quality gates (AGENTS.md A.4). Install with `uv run pre-commit install`.
+# The hooks that run project tools use the locked uv environment so local runs and
+# CI use identical versions.
+default_language_version:
+  python: python3.12
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: check-merge-conflict
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+        # mkdocs.yml uses a !!python/name tag; --unsafe checks syntax without constructing it.
+        args: ["--unsafe"]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: detect-private-key
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format --check
+        language: system
+        types: [python]
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy --strict
+        entry: uv run --frozen mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: yamllint
+        name: yamllint
+        entry: uv run --frozen yamllint --strict .
+        language: system
+        types: [yaml]
+        pass_filenames: false
+      - id: backlog
+        name: backlog validate + docs drift
+        entry: bash -c 'uv run --frozen agentwatch backlog validate && uv run --frozen agentwatch backlog docs --check'
+        language: system
+        files: ^(backlog/|mappings/|docs/reference/backlog\.md|collector/agentwatch/)
+        pass_filenames: false
+      - id: bandit
+        name: bandit
+        entry: uv run --frozen bandit -c pyproject.toml -r collector -ll
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: pytest
+        name: pytest + coverage
+        entry: uv run --frozen pytest -q --cov --cov-fail-under=95
+        language: system
+        types: [python]
+        pass_filenames: false

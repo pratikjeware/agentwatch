@@ -1,0 +1,106 @@
+[project]
+name = "agentwatch"
+version = "0.1.0"
+description = "Detection-as-code for AI coding agents and MCP servers on developer endpoints."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+authors = [{ name = "Pratik Jeware" }]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+dependencies = [
+    "pydantic>=2.14,<3",
+    "pyyaml>=6.0.4,<7",
+    "typer>=0.29,<1",
+]
+
+[project.scripts]
+agentwatch = "agentwatch.cli:app"
+
+[dependency-groups]
+dev = [
+    "bandit>=1.9.4",
+    "deptry>=0.25.1",
+    "mkdocs>=1.6.1,<2",
+    "mkdocs-material>=9.8.2",
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261122",
+    "yamllint>=1.38.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.33"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["collector/agentwatch"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["collector", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "A", "ARG", "B", "BLE", "C4", "C90", "D", "E", "F", "FBT", "I", "ISC", "N",
+    "PL", "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "TRY", "UP", "W",
+]
+ignore = [
+    # D203/D213 conflict with D211/D212 (Google style uses D211 + D212).
+    "D203", "D213",
+    # Typer declares CLI flags as boolean parameters with defaults; that is its API,
+    # not a boolean trap in our own call sites.
+    "FBT001", "FBT002",
+    # Domain errors are reported as one actionable log line and exit code 1; a
+    # traceback (logger.exception) would bury the message for CLI users.
+    "TRY400",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use bare asserts by design (pytest rewrites them) and need no docstrings per test.
+"tests/**" = ["S101", "D103", "PLR2004"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-statements = 50
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "collector"
+packages = ["agentwatch"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["agentwatch"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = false
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
+
+[tool.deptry]
+known_first_party = ["agentwatch"]

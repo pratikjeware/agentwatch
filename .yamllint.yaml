@@ -1,0 +1,26 @@
+---
+# yamllint configuration for the whole repository (rules/ included from M4).
+extends: default
+
+ignore: |
+  .venv/
+  site/
+  build/
+  dist/
+
+rules:
+  line-length:
+    max: 120
+  # PyYAML (used for generated files) never indents block sequences under a key;
+  # require each file to be consistent rather than forcing one style.
+  indentation:
+    spaces: 2
+    indent-sequences: consistent
+  # GitHub Actions uses the bare key `on`, which yamllint reads as a truthy value.
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
+  braces:
+    max-spaces-inside: 1
