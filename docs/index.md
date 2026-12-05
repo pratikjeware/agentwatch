@@ -1,0 +1,35 @@
+# AgentWatch
+
+**Detection-as-code for the new insider threat: AI coding agents and MCP servers
+running on developer endpoints.**
+
+AI coding agents (Claude Code, Cursor, Copilot agent mode, Gemini CLI, Codex
+CLI, Aider) and the Model Context Protocol (MCP) servers they load run with the
+developer's full privileges. AgentWatch attributes endpoint and agent-native
+telemetry to agent process trees and detects credential theft, exfiltration,
+persistence and guardrail tampering with tested Sigma rules mapped to MITRE
+ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
+
+## Project status
+
+| Milestone | Scope | Status |
+|---|---|---|
+| M0 | Setup and research: tooling, CI, threat model, rule backlog | Done ([report](milestones/M0.md)) |
+| M1 | Telemetry collection and agent lineage | Planned |
+| M2 | Claude Code hooks and mcp-tap | Planned |
+| M3 | SIEM lab and pipeline | Planned |
+| M4 | Detection rules v1 and test harness | Planned |
+| M5 | Attack lab and scenarios | Planned |
+| M6 | False-positive tuning | Planned |
+| M7 | Coverage, docs and publication | Planned |
+
+## Where to start
+
+- [Threat model](threat-model.md): assets, actors, trust boundaries, STRIDE
+  and the research behind the rules.
+- [Detection backlog](reference/backlog.md): all 35 planned rules with verified
+  ATT&CK, ATLAS and OWASP mappings.
+- [Installation](installation.md) and [usage](usage.md) for the `agentwatch`
+  CLI.
+- [Development](development.md) for the quality gates and how to add a rule.
+- [Architecture decisions](decisions/0001-record-architecture-decisions.md).

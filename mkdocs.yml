@@ -1,0 +1,66 @@
+---
+site_name: AgentWatch
+site_description: Detection-as-code for AI coding agents and MCP servers on developer endpoints.
+site_url: https://pratikjeware.github.io/agentwatch/
+repo_url: https://github.com/pratikjeware/agentwatch
+repo_name: pratikjeware/agentwatch
+edit_uri: edit/main/docs/
+strict: true
+
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Threat model: threat-model.md
+  - Installation: installation.md
+  - Usage: usage.md
+  - Configuration: configuration.md
+  - Development: development.md
+  - Evaluation: evaluation.md
+  - Reference:
+      - Detection backlog: reference/backlog.md
+  - Decisions:
+      - 0001 Record architecture decisions: decisions/0001-record-architecture-decisions.md
+      - 0002 One root pyproject: decisions/0002-single-root-pyproject.md
+      - 0003 Backlog as code: decisions/0003-backlog-as-code.md
+      - 0004 Pinned framework catalogue: decisions/0004-pinned-framework-catalogue.md
+      - 0005 MCP 2026-07-28: decisions/0005-mcp-2026-07-28-stateless-protocol.md
+      - 0006 Quality gates: decisions/0006-quality-gates-and-supply-chain.md
+  - Milestones:
+      - M0 Setup and research: milestones/M0.md

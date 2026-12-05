@@ -5,6 +5,27 @@
 > **Cost:** $0 (all open source, runs locally on macOS + a free Linux VM)
 > **Estimated effort:** 8–10 weeks part-time (~8–10 hrs/week)
 
+[![ci](https://github.com/pratikjeware/agentwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/pratikjeware/agentwatch/actions/workflows/ci.yml)
+
+## Status and quickstart
+
+**M0 (setup and research) is complete.** The repository has its tooling, quality
+gates, CI, the [threat model](docs/threat-model.md), and a backlog of 35 planned
+rules with verified ATT&CK v20.1, ATLAS 2026.11 and OWASP 2026 mappings
+([docs/reference/backlog.md](docs/reference/backlog.md)), each filed as a GitHub
+issue labelled `detection-rule`. See the [M0 report](docs/milestones/M0.md).
+
+```bash
+git clone https://github.com/pratikjeware/agentwatch.git && cd agentwatch
+uv sync                              # Python 3.12 + locked dev tools
+uv run agentwatch backlog validate   # OK: 35 rules, all mappings verified
+uv run pytest -q --cov               # tests with coverage gate
+uv run mkdocs serve                  # docs site at http://127.0.0.1:8000
+```
+
+Documentation: [installation](docs/installation.md), [usage](docs/usage.md),
+[development](docs/development.md), [architecture decisions](docs/decisions/).
+
 ---
 
 ## 1. Problem Statement
@@ -61,6 +82,8 @@ That creates a new attack surface that classic EDR content does not cover:
 ```
 
 **Detection opportunities** exist at: (a) agent hook/audit layer, (b) process creation, (c) file access, (d) network connections, (e) config file changes.
+
+The full threat model (assets, actors, trust boundaries, STRIDE, ATLAS/OWASP mapping and research summaries) is in [docs/threat-model.md](docs/threat-model.md).
 
 ---
 
@@ -124,7 +147,10 @@ Every event is enriched with `agent.name`, `agent.session_id` and `agent.depth` 
 ```
 agentwatch/
 ├── README.md
-├── LICENSE                      # Apache-2.0 or DRL (Detection Rule License)
+├── LICENSE                      # Apache-2.0
+├── pyproject.toml               # single root project + uv.lock (ADR 0002)
+├── backlog/rules.yaml           # planned rules, source of truth for issues (ADR 0003)
+├── mappings/                    # pinned ATT&CK / ATLAS / OWASP identifiers (ADR 0004)
 ├── docs/                        # MkDocs site
 │   ├── index.md
 │   ├── threat-model.md
@@ -144,7 +170,6 @@ agentwatch/
 │   │   │   └── mcp_tap.py
 │   │   ├── normalize.py
 │   │   └── cli.py               # `agentwatch collect --source eslogger`
-│   └── pyproject.toml
 ├── mcp_tap/
 │   └── mcp_tap.py               # stdio JSON-RPC logging proxy
 ├── hooks/
@@ -213,15 +238,19 @@ Write this as `schema/agentwatch_event.schema.json`. Keep field names ECS-like s
     "mcp_server": "filesystem|github|<name>|null"
   },
   "tool": { "name": "Bash|Read|WebFetch|mcp__github__create_issue", "input": { }, "response_excerpt": "…" },
-  "mcp": { "method": "tools/call|tools/list|initialize", "server": "…", "tool_name": "…", "description_hash": "sha256…" }
+  "mcp": { "method": "server/discover|initialize|tools/list|tools/call|subscriptions/listen", "server": "…", "tool_name": "…", "description_hash": "sha256…" }
 }
 ```
+
+> MCP revision 2026-07-28 removed the `initialize` handshake in favour of `server/discover` and per-request `_meta`; older clients and servers still send `initialize`, so both are recorded ([ADR 0005](docs/decisions/0005-mcp-2026-07-28-stateless-protocol.md)).
 
 ---
 
 ## 8. Detection Content Plan (target ≥ 30 rules)
 
 Each rule: Sigma YAML + ≥ 1 positive + ≥ 1 negative test log + docs page with rationale, FP notes and tuning advice.
+
+> The verified ATT&CK v20.1 / ATLAS 2026.11 / OWASP LLM 2026 and Agentic 2026 mapping for every rule below lives in [`backlog/rules.yaml`](backlog/rules.yaml) and is rendered at [docs/reference/backlog.md](docs/reference/backlog.md). Note that ATT&CK v20.1 has revoked T1562 (use T1685 / T1690) and that OWASP's 2026 LLM list renumbers several entries ([ADR 0004](docs/decisions/0004-pinned-framework-catalogue.md)).
 
 ### 8.1 Credential Access (ATT&CK TA0006 / ATLAS exfil via agent)
 | ID | Rule | Logic |
@@ -346,15 +375,15 @@ level: high
 
 ### M0 — Setup & Research (Week 1)
 **Tasks**
-- [ ] Create GitHub repo `agentwatch`, Apache-2.0 license, branch protection on `main`.
-- [ ] Install: Python 3.12, `uv` or `poetry`, Docker Desktop (free for personal use) or **Colima** (fully free), osquery, Ollama, UTM.
-- [ ] Read & summarise into `docs/threat-model.md`:
+- [x] Create GitHub repo `agentwatch`, Apache-2.0 license. Branch protection on `main` is left to the maintainer while M0 is pushed directly to `main` (see the [M0 report](docs/milestones/M0.md)).
+- [x] Tooling: Python 3.12 + `uv` (locked), pre-commit and CI quality gates. Docker/Colima, osquery, Ollama and UTM are installed on the maintainer's machine when M1, M3 and M5 need them ([installation](docs/installation.md)).
+- [x] Read & summarise into `docs/threat-model.md`:
   - MITRE ATLAS matrix (prompt injection, LLM plugin compromise, exfiltration via ML inference API)
-  - OWASP Top 10 for LLM Applications (2025) and OWASP Agentic AI threats guidance
+  - OWASP Top 10 for LLM Applications (2026, superseding 2025) and the OWASP Top 10 for Agentic Applications (2026)
   - MCP specification (transports, `initialize`, `tools/list`, `tools/call`)
   - Claude Code hooks documentation (hook events, JSON stdin payload, exit codes)
   - Published research on MCP tool poisoning and rug pulls
-- [ ] Write the threat model + the 30-rule backlog as GitHub Issues with labels (`credential_access`, `mcp`, …).
+- [x] Write the threat model + the rule backlog (35 rules) as GitHub Issues with labels (`credential_access`, `mcp`, …).
 
 **Deliverable:** threat model doc, issue backlog, project board.
 **Acceptance:** every planned rule has an issue with ATT&CK/ATLAS mapping.
@@ -390,7 +419,7 @@ level: high
   - Redact secrets in `tool_response` (regex for AWS keys, GitHub tokens, private keys) before logging.
 - [ ] **mcp-tap** (stdio proxy)
   - Usage: replace `"command": "npx", "args": ["some-mcp"]` with `"command": "python", "args": ["mcp_tap.py", "--name", "some-mcp", "--", "npx", "some-mcp"]`.
-  - Spawn child; pump stdin→child and child→stdout line-by-line; parse each JSON-RPC message; log `initialize`, `tools/list` (store per-tool `description` + `sha256`), `tools/call` (name, args), responses (truncated).
+  - Spawn child; pump stdin→child and child→stdout line-by-line; parse each JSON-RPC message; log `server/discover` / legacy `initialize`, `tools/list` (store per-tool `description` + `sha256`), `tools/call` (name, args), responses (truncated).
   - Store first-seen tool description hashes in SQLite for rug-pull detection.
 - [ ] Optional: adapters for other agents' logs (Gemini CLI / Aider history files).
 
@@ -535,10 +564,11 @@ jobs:
 ---
 
 ## 15. References (start here)
-- MITRE ATLAS — https://atlas.mitre.org/ and https://github.com/mitre-atlas/atlas-data
-- OWASP GenAI Security Project (LLM Top 10, Agentic threats) — https://genai.owasp.org/
-- Model Context Protocol spec — https://modelcontextprotocol.io/
-- Claude Code hooks docs — https://docs.anthropic.com/en/docs/claude-code/hooks
+- MITRE ATLAS — https://atlas.mitre.org/ and https://github.com/mitre-atlas/atlas-data (release files under `dist/v6/`)
+- MITRE ATT&CK STIX data — https://github.com/mitre-attack/attack-stix-data
+- OWASP GenAI Security Project — https://genai.owasp.org/ (LLM Top 10 2026: https://genai.owasp.org/top-10-for-llm-applications-2026/ ; Agentic Top 10 2026: https://genai.owasp.org/resource/owasp-top-10-for-agentic-application/)
+- Model Context Protocol spec (revision 2026-07-28) — https://modelcontextprotocol.io/specification/latest
+- Claude Code hooks docs — https://code.claude.com/docs/en/hooks
 - Sigma — https://github.com/SigmaHQ/sigma , pySigma — https://github.com/SigmaHQ/pySigma
 - Apple Endpoint Security / `man eslogger`
 - Tetragon — https://tetragon.io/ , Falco — https://falco.org/
@@ -548,6 +578,16 @@ jobs:
 
 ## 16. Ethics & Safety
 All malicious components are **lab-only**, use **canary credentials**, exfiltrate only to **localhost listeners**, and are clearly labelled in the repo. Do not publish working exfil payloads targeting real services; keep MCP "malware" defanged.
+
+## 17. Licence and citation
+
+AgentWatch is licensed under the [Apache License 2.0](LICENSE). Security issues: see [SECURITY.md](SECURITY.md). Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+If you use AgentWatch in research or a talk, please cite it as:
+
+```
+Jeware, P. (2026). AgentWatch: Detection-as-code for AI coding agents and MCP servers. https://github.com/pratikjeware/agentwatch
+```
 
 
 ---
