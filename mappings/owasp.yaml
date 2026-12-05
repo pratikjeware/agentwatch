@@ -1,0 +1,37 @@
+---
+# OWASP GenAI Security Project identifiers used by AgentWatch mappings.
+# Hand-maintained: OWASP publishes these lists as web pages, not as a
+# machine-readable dataset. Re-check both pages when either list is revised
+# and record the date below.
+sources:
+  owasp_llm:
+    name: OWASP Top 10 for LLM Applications
+    version: "2026"
+    url: https://genai.owasp.org/top-10-for-llm-applications-2026/
+    as_of: "2026-12-05"
+  owasp_asi:
+    name: OWASP Top 10 for Agentic Applications
+    version: "2026"
+    url: https://genai.owasp.org/resource/owasp-top-10-for-agentic-application/
+    as_of: "2026-12-05"
+entries:
+  LLM01:2026: {framework: owasp_llm, name: Prompt Injection}
+  LLM02:2026: {framework: owasp_llm, name: Sensitive Information Disclosure}
+  LLM03:2026: {framework: owasp_llm, name: Excessive Agency}
+  LLM04:2026: {framework: owasp_llm, name: Supply Chain}
+  LLM05:2026: {framework: owasp_llm, name: Data and Model Poisoning}
+  LLM06:2026: {framework: owasp_llm, name: Unbounded Consumption}
+  LLM07:2026: {framework: owasp_llm, name: Misinformation}
+  LLM08:2026: {framework: owasp_llm, name: Hidden Context Exposure}
+  LLM09:2026: {framework: owasp_llm, name: Vector and Embedding Weaknesses}
+  LLM10:2026: {framework: owasp_llm, name: Improper Output Handling}
+  ASI01:2026: {framework: owasp_asi, name: Agent Goal Hijack}
+  ASI02:2026: {framework: owasp_asi, name: Tool Misuse}
+  ASI03:2026: {framework: owasp_asi, name: Identity & Privilege Abuse}
+  ASI04:2026: {framework: owasp_asi, name: Agentic Supply Chain Vulnerabilities}
+  ASI05:2026: {framework: owasp_asi, name: Unexpected Code Execution}
+  ASI06:2026: {framework: owasp_asi, name: Memory & Context Poisoning}
+  ASI07:2026: {framework: owasp_asi, name: Insecure Inter-Agent Communication}
+  ASI08:2026: {framework: owasp_asi, name: Cascading Failures}
+  ASI09:2026: {framework: owasp_asi, name: Human-Agent Trust Exploitation}
+  ASI10:2026: {framework: owasp_asi, name: Rogue Agents}

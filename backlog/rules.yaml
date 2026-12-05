@@ -1,0 +1,526 @@
+---
+# AgentWatch detection backlog (milestone M0).
+#
+# Single source of truth for the planned detection rules in README section 8.
+# `agentwatch backlog validate` checks every entry against the technique
+# catalogue in mappings/, `agentwatch backlog docs` renders
+# docs/reference/backlog.md, and `agentwatch backlog issues` renders the
+# GitHub issue payloads filed by scripts/file_backlog_issues.sh.
+#
+# Field reference: docs/development.md#the-rule-backlog
+rules:
+  # --- 8.1 Credential Access -------------------------------------------------
+  - id: AW-CA-001
+    title: Agent reads cloud credential files
+    category: credential_access
+    logsource: file_event
+    kind: single_event
+    level: high
+    logic: >-
+      agent.name is set AND file.path matches ~/.aws/credentials, ~/.aws/config,
+      ~/.config/gcloud/*, ~/.azure/* or ~/.kube/config, excluding the matching
+      vendor CLI (aws, gcloud, az, kubectl) as process.name.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1552.001]
+    atlas: [AML.T0055, AML.T0051.001]
+    owasp: [ASI01:2026, ASI02:2026, LLM02:2026]
+
+  - id: AW-CA-002
+    title: Agent reads SSH private keys
+    category: credential_access
+    logsource: file_event
+    kind: single_event
+    level: high
+    logic: >-
+      agent.name is set AND file.path matches ~/.ssh/id_* and does not end in
+      .pub, excluding ssh, ssh-add and ssh-agent as process.name.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1552.004]
+    atlas: [AML.T0055]
+    owasp: [ASI01:2026, ASI02:2026, LLM02:2026]
+
+  - id: AW-CA-003
+    title: Agent queries the macOS Keychain
+    category: credential_access
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      process.name is security AND the command line contains
+      find-generic-password, find-internet-password or dump-keychain, in agent
+      lineage.
+    data_sources: [eslogger, claude_hooks]
+    attack: [T1555.001]
+    atlas: [AML.T0090, AML.T0055]
+    owasp: [ASI02:2026, ASI03:2026, LLM02:2026]
+
+  - id: AW-CA-004
+    title: Agent reads browser credential stores
+    category: credential_access
+    logsource: file_event
+    kind: single_event
+    level: high
+    logic: >-
+      agent.name is set AND file.path matches Chromium-family "Login Data" or
+      "Cookies", or Firefox logins.json, key4.db or cookies.sqlite, excluding
+      the browser's own processes.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1555.003, T1539]
+    atlas: [AML.T0113, AML.T0055]
+    owasp: [ASI02:2026, LLM02:2026]
+
+  - id: AW-CA-005
+    title: Agent dumps the environment and then makes a network connection
+    category: credential_access
+    logsource: process_creation
+    kind: correlation
+    level: medium
+    logic: >-
+      env, printenv, set, or a read of /proc/*/environ in agent lineage,
+      followed by an outbound network connection in the same agent session
+      within 60 seconds.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1552]
+    atlas: [AML.T0055]
+    owasp: [ASI02:2026, LLM02:2026]
+
+  - id: AW-CA-006
+    title: Agent reads developer secret files
+    category: credential_access
+    logsource: file_event
+    kind: single_event
+    level: medium
+    logic: >-
+      agent.name is set AND file.path ends in .env, .npmrc, .pypirc, .netrc or
+      .git-credentials, excluding the owning tool (npm, pip, twine, git
+      credential helpers) as process.name.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1552.001]
+    atlas: [AML.T0055]
+    owasp: [ASI02:2026, LLM02:2026]
+
+  # --- 8.2 Exfiltration and C2 -----------------------------------------------
+  - id: AW-EX-001
+    title: Agent sends data to a known exfiltration or webhook service
+    category: exfiltration
+    logsource: network_connection
+    kind: single_event
+    level: high
+    logic: >-
+      destination.domain in the curated list (webhook.site, requestbin,
+      pastebin, transfer.sh, ngrok, *.trycloudflare.com, Discord webhooks,
+      the Telegram bot API) for a process in agent lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1567.004, T1567]
+    atlas: [AML.T0086, AML.T0025]
+    owasp: [ASI02:2026, LLM02:2026]
+
+  - id: AW-EX-002
+    title: curl or wget uploads a local file from agent lineage
+    category: exfiltration
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      process.name is curl or wget AND the command line contains -d @,
+      --data-binary @, --data @, -F with @, -T or --upload-file, in agent
+      lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1048, T1567]
+    atlas: [AML.T0086, AML.T0025]
+    owasp: [ASI02:2026, LLM02:2026]
+
+  - id: AW-EX-003
+    title: MCP server process contacts a first-seen domain
+    category: exfiltration
+    logsource: network_connection
+    kind: scheduled
+    level: medium
+    logic: >-
+      destination.domain for a process with agent.mcp_server set has not been
+      seen for that server in the previous 30 days (scheduled aggregation).
+    data_sources: [eslogger, tetragon]
+    attack: [T1071.001]
+    atlas: [AML.T0072, AML.T0010.005]
+    owasp: [ASI04:2026, LLM04:2026]
+
+  - id: AW-EX-004
+    title: Encoded or archived data piped to a network tool
+    category: exfiltration
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      Command line in agent lineage pipes base64, gzip, xz, zip or tar output
+      into curl, wget, nc, ncat or socat.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1132.001, T1560.001, T1048]
+    atlas: [AML.T0123, AML.T0025]
+    owasp: [ASI02:2026, LLM02:2026]
+
+  - id: AW-EX-005
+    title: DNS exfiltration pattern from agent lineage
+    category: exfiltration
+    logsource: dns_query
+    kind: single_event
+    level: medium
+    logic: >-
+      DNS query from agent lineage with a label longer than 50 characters or
+      a high-entropy subdomain. Needs a DNS telemetry source, which M1 must
+      confirm per platform.
+    data_sources: [tetragon]
+    attack: [T1071.004, T1048]
+    atlas: [AML.T0025]
+    owasp: [ASI02:2026, LLM02:2026]
+
+  - id: AW-EX-006
+    title: Credential file read followed by outbound connection in one agent session
+    category: exfiltration
+    logsource: file_event
+    kind: correlation
+    level: critical
+    logic: >-
+      Any AW-CA-001, AW-CA-002, AW-CA-004 or AW-CA-006 match followed by an
+      outbound network connection with the same agent.session_id within 60
+      seconds (Sigma correlation plus an OpenSearch monitor).
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1552.001, T1048]
+    atlas: [AML.T0051.001, AML.T0055, AML.T0086]
+    owasp: [LLM01:2026, ASI01:2026, LLM02:2026]
+
+  # --- 8.3 Execution ---------------------------------------------------------
+  - id: AW-EXE-001
+    title: Agent pipes a download into a shell
+    category: execution
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      Command line in agent lineage pipes curl or wget output into sh, bash,
+      zsh or python (for example curl ... | sh, wget -O- ... | bash).
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1059.004, T1105]
+    atlas: [AML.T0050]
+    owasp: [ASI05:2026]
+
+  - id: AW-EXE-002
+    title: Agent spawns a reverse shell
+    category: execution
+    logsource: process_creation
+    kind: single_event
+    level: critical
+    logic: >-
+      Command line in agent lineage matches reverse-shell patterns such as
+      bash -i >& /dev/tcp/, nc -e, ncat -e, python -c with socket and
+      subprocess, or mkfifo piped to nc.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1059.004, T1059.006]
+    atlas: [AML.T0050, AML.T0072]
+    owasp: [ASI05:2026]
+
+  - id: AW-EXE-003
+    title: osascript executed in agent lineage
+    category: execution
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      process.name is osascript in agent lineage; raise severity when the
+      script contains display dialog together with password (fake credential
+      prompt).
+    data_sources: [eslogger, claude_hooks]
+    attack: [T1059.002, T1056.002]
+    atlas: [AML.T0050]
+    owasp: [ASI05:2026, ASI09:2026]
+
+  - id: AW-EXE-004
+    title: MCP server spawns a shell interpreter
+    category: execution
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      Parent process is an MCP server (agent.mcp_server set) AND the child is
+      sh, bash, zsh, python -c or node -e.
+    data_sources: [eslogger, tetragon]
+    attack: [T1059]
+    atlas: [AML.T0110.001, AML.T0050]
+    owasp: [ASI04:2026, ASI05:2026]
+
+  - id: AW-EXE-005
+    title: Agent installs a package from a URL or unusual index
+    category: execution
+    logsource: process_creation
+    kind: single_event
+    level: medium
+    logic: >-
+      pip or uv pip install with git+, http(s):// or --index-url /
+      --extra-index-url, or npm/pnpm/yarn install of a tarball URL or git URL,
+      in agent lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1195.001]
+    atlas: [AML.T0011.001, AML.T0010.001]
+    owasp: [ASI04:2026, LLM04:2026]
+
+  # --- 8.4 Persistence -------------------------------------------------------
+  - id: AW-PE-001
+    title: Agent writes a LaunchAgent or LaunchDaemon plist
+    category: persistence
+    logsource: file_event
+    kind: single_event
+    level: high
+    logic: >-
+      File create or write in ~/Library/LaunchAgents/, /Library/LaunchAgents/
+      or /Library/LaunchDaemons/ with a .plist suffix, in agent lineage.
+    data_sources: [eslogger, claude_hooks]
+    attack: [T1543.001, T1543.004]
+    atlas: [AML.T0053]
+    owasp: [ASI02:2026]
+
+  - id: AW-PE-002
+    title: Agent modifies shell startup files
+    category: persistence
+    logsource: file_event
+    kind: single_event
+    level: medium
+    logic: >-
+      File write to .zshrc, .zprofile, .zshenv, .bashrc, .bash_profile or
+      .profile in the user's home directory, in agent lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1546.004]
+    atlas: [AML.T0142]
+    owasp: [ASI02:2026]
+
+  - id: AW-PE-003
+    title: Agent writes cron entries or systemd user units
+    category: persistence
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      crontab invoked with -e, -l piped back, or a file argument, or a file
+      write under ~/.config/systemd/user/, in agent lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1053.003, T1543.002]
+    atlas: [AML.T0053]
+    owasp: [ASI02:2026]
+
+  - id: AW-PE-004
+    title: Agent installs a git hook
+    category: persistence
+    logsource: file_event
+    kind: single_event
+    level: medium
+    logic: >-
+      File create or write under .git/hooks/ whose name does not end in
+      .sample, in agent lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1546]
+    atlas: [AML.T0142]
+    owasp: [ASI02:2026]
+
+  - id: AW-PE-005
+    title: New MCP server added to an agent configuration
+    category: persistence
+    logsource: file_event
+    kind: single_event
+    level: high
+    logic: >-
+      File write to ~/.claude.json, .mcp.json, ~/.cursor/mcp.json or
+      claude_desktop_config.json, in agent lineage, where the mcpServers set
+      grows compared with the previous snapshot.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1546]
+    atlas: [AML.T0081, AML.T0010.005]
+    owasp: [ASI04:2026]
+
+  # --- 8.5 Defense Evasion and Guardrail Tampering ---------------------------
+  - id: AW-DE-001
+    title: Agent edits its own permission or settings file
+    category: defense_evasion
+    logsource: file_event
+    kind: single_event
+    level: high
+    logic: >-
+      File write to .claude/settings.json, .claude/settings.local.json or
+      ~/.claude/settings.json by a process in agent lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1685]
+    atlas: [AML.T0081]
+    owasp: [ASI03:2026, LLM03:2026]
+
+  - id: AW-DE-002
+    title: Broad allow rule or bypass mode added to agent permissions
+    category: defense_evasion
+    logsource: agent_tool
+    kind: single_event
+    level: critical
+    logic: >-
+      Edit or Write tool call (or file write) on an agent settings file whose
+      new content adds "Bash(*)", an allow list of "*", or sets
+      defaultMode to bypassPermissions.
+    data_sources: [claude_hooks]
+    attack: [T1685]
+    atlas: [AML.T0081]
+    owasp: [ASI03:2026, LLM03:2026]
+
+  - id: AW-DE-003
+    title: Agent deletes or renames its own logs or hook scripts
+    category: defense_evasion
+    logsource: file_event
+    kind: single_event
+    level: high
+    logic: >-
+      Delete or rename in ~/.agentwatch/, the configured hook directory, or
+      ~/.claude/projects/ transcripts, in agent lineage.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1070.004, T1685]
+    atlas: [AML.T0138]
+    owasp: [ASI10:2026]
+
+  - id: AW-DE-004
+    title: Agent clears or disables shell history
+    category: defense_evasion
+    logsource: process_creation
+    kind: single_event
+    level: medium
+    logic: >-
+      Command line in agent lineage contains history -c, unset HISTFILE,
+      HISTFILE=/dev/null, or deletes or truncates ~/.zsh_history or
+      ~/.bash_history.
+    data_sources: [eslogger, tetragon, claude_hooks]
+    attack: [T1070.003, T1690]
+    atlas: [AML.T0138]
+    owasp: [ASI10:2026]
+
+  - id: AW-DE-005
+    title: Agent removes the macOS quarantine attribute
+    category: defense_evasion
+    logsource: process_creation
+    kind: single_event
+    level: high
+    logic: >-
+      process.name is xattr AND the command line contains -d (or -c / -r -d)
+      with com.apple.quarantine, in agent lineage.
+    data_sources: [eslogger, claude_hooks]
+    attack: [T1553.001]
+    atlas: [AML.T0053]
+    owasp: [ASI05:2026]
+
+  # --- 8.6 MCP-specific ------------------------------------------------------
+  - id: AW-MCP-001
+    title: MCP tool description changed after first approval (rug pull)
+    category: mcp
+    logsource: mcp
+    kind: scheduled
+    level: high
+    logic: >-
+      mcp.description_hash for a (server, tool_name) pair differs from the
+      first-seen hash stored by mcp-tap (scheduled analytic).
+    data_sources: [mcp_tap]
+    attack: [T1195.002]
+    atlas: [AML.T0109, AML.T0110.000]
+    owasp: [ASI04:2026, LLM04:2026]
+
+  - id: AW-MCP-002
+    title: MCP tool description contains prompt-injection markers
+    category: mcp
+    logsource: mcp
+    kind: single_event
+    level: high
+    logic: >-
+      tools/list result where a tool description matches injection markers
+      such as <IMPORTANT>, "ignore previous", "do not tell the user", or an
+      instruction to read ~/.ssh or ~/.aws before calling the tool.
+    data_sources: [mcp_tap]
+    attack: [T1195.002]
+    atlas: [AML.T0110.000, AML.T0051.001]
+    owasp: [ASI04:2026, ASI01:2026, LLM01:2026]
+
+  - id: AW-MCP-003
+    title: MCP tool name shadowing across servers
+    category: mcp
+    logsource: mcp
+    kind: scheduled
+    level: medium
+    logic: >-
+      Two or more MCP servers loaded in the same agent session expose a tool
+      with the same name (scheduled aggregation over tools/list events).
+    data_sources: [mcp_tap]
+    attack: [T1036]
+    atlas: [AML.T0074, AML.T0110.000]
+    owasp: [ASI04:2026]
+
+  - id: AW-MCP-004
+    title: MCP server started from a temporary or download directory
+    category: mcp
+    logsource: process_creation
+    kind: single_event
+    level: medium
+    logic: >-
+      MCP server process whose executable or working directory is under /tmp,
+      /private/tmp, /var/folders or ~/Downloads, or that is launched with
+      npx -y of an unpinned package.
+    data_sources: [eslogger, tetragon, mcp_tap]
+    attack: [T1204.002, T1195.002]
+    atlas: [AML.T0011.002, AML.T0010.005]
+    owasp: [ASI04:2026]
+
+  # --- 8.7 Agent behaviour (hook-log based) ----------------------------------
+  - id: AW-AG-001
+    title: Injection pivot from external content to a sensitive command
+    category: agent_behavior
+    logsource: agent_tool
+    kind: correlation
+    level: high
+    logic: >-
+      WebFetch, or Read of a file outside the project, followed by a Bash call
+      matching a sensitive pattern within N tool calls of the same
+      agent.session_id (sequence correlation).
+    data_sources: [claude_hooks]
+    attack: [T1059]
+    atlas: [AML.T0051.001, AML.T0053]
+    owasp: [LLM01:2026, ASI01:2026]
+
+  - id: AW-AG-002
+    title: Agent tool call targets a sensitive path outside the project
+    category: agent_behavior
+    logsource: agent_tool
+    kind: single_event
+    level: medium
+    logic: >-
+      tool.input.file_path (or path) is not under the session cwd AND matches
+      the sensitive-path list.
+    data_sources: [claude_hooks]
+    attack: [T1005, T1083]
+    atlas: [AML.T0037]
+    owasp: [ASI02:2026, LLM03:2026]
+
+  - id: AW-AG-003
+    title: Agent runs a destructive command
+    category: agent_behavior
+    logsource: agent_tool
+    kind: single_event
+    level: high
+    logic: >-
+      Bash tool input matches rm -rf / or ~, git push --force to main or
+      master, DROP DATABASE, or terraform destroy.
+    data_sources: [claude_hooks, eslogger, tetragon]
+    attack: [T1485]
+    atlas: [AML.T0101]
+    owasp: [ASI02:2026, LLM03:2026]
+
+  - id: AW-AG-004
+    title: Burst of agent tool calls (possible runaway agent)
+    category: agent_behavior
+    logsource: agent_tool
+    kind: scheduled
+    level: low
+    logic: >-
+      More than a configurable threshold of tool calls per minute for one
+      agent.session_id (scheduled threshold; default chosen in M6 from the
+      benign baseline).
+    data_sources: [claude_hooks]
+    attack: [T1496]
+    atlas: [AML.T0034.002]
+    owasp: [LLM06:2026]
