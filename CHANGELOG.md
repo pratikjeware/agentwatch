@@ -8,6 +8,37 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- M2 Claude Code hook logger: `agentwatch hook claude-code` turns each hook
+  payload (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `PostToolUseFailure`, `SessionEnd`, and any other event generically) into a
+  common-schema event in `~/.agentwatch/hooks.ndjson`. It never blocks the
+  agent (async registration, exit 0, nothing on stdout), reads no `.env`, and
+  carries the same `agent.session_id` as sensor events through self-lineage.
+- `agentwatch hook settings [--placeholder]` prints the Claude Code settings
+  block; `hooks/settings.example.json` is its committed output.
+- M2 mcp-tap: `agentwatch tap --name NAME -- COMMAND` proxies a stdio MCP
+  server byte for byte and logs `server/discover` and legacy `initialize`,
+  each listed tool (description, SHA-256 of description and definition),
+  `tools/call` and its result, and other messages, to
+  `~/.agentwatch/mcp.ndjson`. First-seen tool hashes are kept in SQLite
+  (`~/.agentwatch/mcp-tools.sqlite`) and every listing reports
+  `mcp.description_changed` / `mcp.definition_changed` (rug pulls).
+- Secret redaction before truncation for tool inputs, responses, prompts and
+  tool descriptions (AWS access key ids and labelled secret keys, GitHub,
+  Anthropic, OpenAI and Slack tokens, PEM private keys).
+- Append-only event logs (`flock` per line, `0600`, symlinks refused).
+- Optional schema v1 fields: `agent_session` category, `event.outcome`,
+  `event.reason`, `process.working_directory`, `agent.conversation_id`,
+  `agent.model`, `agent.permission_mode`, `tool.use_id`, `tool.duration_ms`,
+  `mcp.direction`, `mcp.id`, `mcp.protocol_version`, `mcp.server_info`,
+  `mcp.error_code`, `mcp.definition_hash`, `mcp.first_description_hash`,
+  `mcp.description_changed`, `mcp.definition_changed`,
+  `mcp.tool_description`, and `message`.
+- Lineage signature option `name_from: option` and a built-in signature that
+  names a tapped server after mcp-tap's `--name`.
+- A standard-library MCP test server (`tests/fixtures/mcp_echo_server.py`),
+  live example events in `examples/`, ADRs 0011 to 0013 and the M2 report.
+
 - M1 telemetry collection: `agentwatch collect --source eslogger|tetragon`
   reads sensor JSON Lines, tags each event with the AI agent that caused it and
   writes common-schema NDJSON. Early filter keeps agent activity and

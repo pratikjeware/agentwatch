@@ -9,6 +9,9 @@ attributed. ``agentwatch collect --snapshot`` reads the live process list with
 Processes the collector may not inspect (other users' processes when it runs
 unprivileged, or processes that exit while being read) are skipped and
 counted; the count is logged so a thin snapshot is visible.
+
+The hook logger and mcp-tap need only their own ancestors, not every process,
+so :func:`process_chain` reads just that chain.
 """
 
 import logging
@@ -23,6 +26,8 @@ from agentwatch.telemetry import ProcessImage
 logger = logging.getLogger(__name__)
 
 _ATTRS = ["pid", "ppid", "create_time", "exe", "cmdline", "uids"]
+
+ImageOrNone = ProcessImage | None
 
 
 @dataclass
@@ -86,3 +91,34 @@ def take_snapshot() -> list[ProcessImage]:
         "process snapshot taken", extra={"processes": stats.seen, "unreadable": stats.skipped}
     )
     return images
+
+
+def process_chain(pid: int, max_length: int = 64) -> list[ProcessImage]:
+    """Read one process and its ancestors, nearest first.
+
+    The chain stops at the first ancestor that cannot be read (it exited, or
+    belongs to another user and access is denied) or after ``max_length``
+    processes.
+
+    Args:
+        pid: The process to start from, usually ``os.getpid()``.
+        max_length: Bound on the number of processes read.
+
+    Returns:
+        Images of ``pid`` and its readable ancestors; empty if ``pid`` itself
+        cannot be read.
+    """
+    images: list[ImageOrNone] = []
+    try:
+        proc: psutil.Process | None = psutil.Process(pid)
+    except psutil.Error:
+        return []
+    while proc is not None and len(images) < max_length:
+        try:
+            info = proc.as_dict(_ATTRS, ad_value=None)
+            parent = proc.parent()
+        except psutil.Error:
+            break  # the process exited while being read: the chain ends here
+        images.append(_image(info))
+        proc = parent
+    return [image for image in images if image is not None]

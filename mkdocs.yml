@@ -67,6 +67,10 @@ nav:
       - 0008 eslogger field mapping: decisions/0008-eslogger-field-mapping.md
       - 0009 Tetragon as the Linux sensor: decisions/0009-linux-sensor-tetragon.md
       - 0010 MCP configs and snapshot without osquery: decisions/0010-mcp-config-and-snapshot-without-osquery.md
+      - 0011 Claude Code hook logger: decisions/0011-claude-code-hook-logger.md
+      - 0012 mcp-tap stdio proxy: decisions/0012-mcp-tap-transparent-stdio-proxy.md
+      - 0013 Schema fields for agent-native telemetry: decisions/0013-schema-v1-agent-native-fields.md
   - Milestones:
       - M0 Setup and research: milestones/M0.md
       - M1 Telemetry collection: milestones/M1.md
+      - M2 Hooks and MCP tap: milestones/M2.md

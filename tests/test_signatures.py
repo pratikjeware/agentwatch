@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from agentwatch.lineage import LineageEngine
 from agentwatch.signatures import (
     MAX_LAYERS,
     CommandLayer,
@@ -186,3 +187,32 @@ def test_bad_interpreter_regex_rejected(tmp_path: Path) -> None:
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(SignatureError, match="file not found"):
         load_signatures(tmp_path / "nope.yaml")
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (("tap", "--name", "github", "--", "npx", "x"), "github"),
+        (("tap", "--name=github", "--", "npx"), "github"),
+        (("tap", "--", "npx", "--name", "evil"), None),  # after -- it is the server's option
+        (("tap", "--name"), None),
+        (("tap", "--name", ""), None),
+        (("tap", "--name="), None),
+    ],
+)
+def test_server_name_from_option(args: tuple[str, ...], expected: str | None) -> None:
+    sig = McpSignature(match=Matcher(command="agentwatch"), name_from="option", option="--name")
+    assert mcp_server_name(CommandLayer("agentwatch", args), sig) == expected
+
+
+def test_option_and_name_from_must_agree() -> None:
+    with pytest.raises(ValueError, match="'option' is required"):
+        McpSignature(match=Matcher(command="x"), name_from=McpNameFrom.OPTION)
+    with pytest.raises(ValueError, match="'option' is required"):
+        McpSignature(match=Matcher(command="x"), option="--name")
+
+
+def test_tapped_server_keeps_its_configured_name(sigs: Signatures) -> None:
+    venv = "/Users/dev/agentwatch/.venv/bin"
+    tap = image(f"{venv}/python3", f"{venv}/agentwatch", "tap", "--name", "github", "--", "npx")
+    assert LineageEngine(sigs).mcp_server(tap) == "github"

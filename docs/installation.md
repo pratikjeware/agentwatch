@@ -12,6 +12,7 @@
 
 | eslogger | built into macOS 13+ (tested on macOS 27.2.1) | macOS telemetry (M1) | Needs `sudo` and Full Disk Access |
 | Tetragon | v1.8.0 | Linux telemetry (M1) | In the Ubuntu lab VM |
+| Claude Code | 2.1.335 (CLI, or bundled in the Claude desktop app) | Hook logger (M2) | Hooks need no extra install |
 
 Later milestones add Docker Desktop or Colima (M3 lab), osquery (inventory
 snapshots), Ollama (M5 victim agent) and UTM, VirtualBox or Multipass for the
@@ -26,6 +27,26 @@ uv sync                          # creates .venv with Python 3.12 and all dev to
 uv run agentwatch version        # agentwatch 0.1.0
 uv run pre-commit install        # run the quality gates on every commit
 ```
+
+## Agent-native telemetry (M2)
+
+Nothing extra to install, and no `sudo`: the hook logger and mcp-tap run as
+your user from the same `.venv`.
+
+1. Print the hook settings for this checkout and merge the `"hooks"` object
+   into `~/.claude/settings.json` ([usage](usage.md#registering-the-hooks)):
+
+    ```bash
+    uv run agentwatch hook settings
+    ```
+
+2. Optionally put MCP servers behind mcp-tap by editing their entries in the
+   agent's MCP config ([usage](usage.md#putting-a-server-behind-the-tap)).
+3. Start a new Claude Code session and check that
+   `~/.agentwatch/hooks.ndjson` grows.
+
+The settings use the absolute path of `.venv/bin/agentwatch`, so moving the
+checkout or deleting `.venv` breaks the hooks until you register them again.
 
 ## macOS notes
 
@@ -79,4 +100,6 @@ Then collect: see [usage](usage.md#live-on-linux-tetragon).
 | `eslogger` fails with an error naming `NOT_PERMITTED` (`ES_NEW_CLIENT_RESULT_ERR_NOT_PERMITTED` in the SDK) | The terminal lacks Full Disk Access; grant it and restart the terminal |
 | `eslogger` fails with an error naming `NOT_PRIVILEGED` | Run it with `sudo` |
 | `collect` writes no events | Run with `--all` to see everything the sensor sends; add `--snapshot` if the agent started before the collector |
+| `~/.agentwatch/hooks.ndjson` stays empty | Check `~/.agentwatch/hook-errors.ndjson`; run `/hooks` in Claude Code to see whether the hooks are registered; start a new session after editing settings |
+| An MCP server stops working behind the tap | Read the server's log in the agent (stderr passes through); `agentwatch tap` prints `cannot start MCP server` if the command after `--` is wrong |
 | Many `skipping malformed line` warnings | The sensor's JSON changed (eslogger is not a stable API, [ADR 0008](decisions/0008-eslogger-field-mapping.md)); the warning names the field at fault |

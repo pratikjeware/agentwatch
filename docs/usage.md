@@ -80,6 +80,112 @@ fault, for example
 `WARNING agentwatch.collect: skipping malformed line` with
 `reason: process.start_time: expected a non-empty string` in JSON log format.
 
+## `agentwatch hook claude-code`
+
+Logs one Claude Code hook event. Claude Code runs it, with the hook payload
+on stdin; you do not run it by hand except to test it. Each run appends one
+event to the hook log ([event schema](schema.md#agent-native-events)).
+
+| Option | Default | Effect |
+|---|---|---|
+| `--out FILE` | `~/.agentwatch/hooks.ndjson` | Hook log to append to (created `0600` in a `0700` directory; a symlink is refused) |
+| `--errors FILE` | `~/.agentwatch/hook-errors.ndjson` | Failures are also written here as JSON lines, because Claude Code may not show the output of async hooks |
+| `--signatures FILE` | built-in | Lineage signature YAML |
+
+It never blocks the agent: it prints nothing on stdout and exits `0` even when
+the payload is bad or the log cannot be written (the reason goes to stderr and
+`--errors`). It reads no `.env` file and no `AGENTWATCH_*` variable, so a
+repository cannot redirect its log ([ADR 0011](decisions/0011-claude-code-hook-logger.md)).
+
+Test it without Claude Code:
+
+```console
+$ echo '{"session_id":"s1","cwd":"/tmp","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}' \
+    | uv run agentwatch hook claude-code --out /tmp/hooks.ndjson
+$ jq -c '[.event.action, .tool.name, .tool.input.command, .agent.conversation_id]' /tmp/hooks.ndjson
+["tool_call","Bash","ls","s1"]
+```
+
+### Registering the hooks
+
+`agentwatch hook settings` prints the `hooks` block for this installation:
+
+```bash
+uv run agentwatch hook settings
+```
+
+Merge its `"hooks"` object into `~/.claude/settings.json` (every project) or a
+project's `.claude/settings.json`. If the file already has a `"hooks"` key, add
+the six event entries to it rather than replacing it. The block registers
+`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+`PostToolUseFailure` and `SessionEnd` with matcher `*` and `"async": true`.
+`hooks/settings.example.json` is the same block with a placeholder path
+(`--placeholder`). Start a new Claude Code session afterwards; `/hooks` in
+Claude Code lists what is registered.
+
+## `agentwatch tap`
+
+Runs a stdio MCP server behind a logging proxy. Messages pass through
+unchanged; one event per interesting message goes to the MCP log, and the
+first definition of every tool is remembered for rug-pull detection
+([ADR 0012](decisions/0012-mcp-tap-transparent-stdio-proxy.md)).
+
+```text
+agentwatch tap --name NAME [--out FILE] [--state FILE] [--signatures FILE] -- COMMAND [ARGS...]
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--name NAME` | required | The server's name in the agent's MCP config; used as `mcp.server`, `agent.mcp_server` and the rug-pull key |
+| `--out FILE` | `~/.agentwatch/mcp.ndjson` | MCP event log to append to |
+| `--state FILE` | `~/.agentwatch/mcp-tools.sqlite` | SQLite file of first-seen tool definitions |
+| `--signatures FILE` | built-in | Lineage signature YAML |
+| `-- COMMAND ...` | required | The real server command, exactly as it was in the config |
+
+The exit code is the server's. Diagnostics, and the counts at exit
+(`mcp-tap finished: N lines forwarded, N events written, ...`), go to stderr,
+which the agent keeps as the server's log.
+
+### Putting a server behind the tap
+
+Change the server's entry in the agent's MCP config (for Claude Code,
+`.mcp.json` or `claude mcp add-json`). Before:
+
+```json
+{"mcpServers": {"github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]}}}
+```
+
+After (use your checkout's absolute path):
+
+```json
+{"mcpServers": {"github": {
+  "command": "/path/to/agentwatch/.venv/bin/agentwatch",
+  "args": ["tap", "--name", "github", "--", "npx", "-y", "@modelcontextprotocol/server-github"]
+}}}
+```
+
+Keep `env` and other keys as they were; the server inherits the tap's
+environment.
+
+### Trying it with the test server
+
+`tests/fixtures/mcp_echo_server.py` is a tiny MCP server (standard library
+only) with one tool, `echo`:
+
+```console
+$ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+    | uv run agentwatch tap --name echo --out /tmp/mcp.ndjson --state /tmp/tools.sqlite \
+        -- python3 tests/fixtures/mcp_echo_server.py
+{"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete", "tools": [...]}}
+INFO agentwatch.cli: mcp-tap finished: 2 lines forwarded, 2 events written, 0 unparsed, 0 oversized, 0 not logged
+$ jq -c '[.event.action, .mcp.tool_name, .mcp.description_changed]' /tmp/mcp.ndjson
+["request",null,null]
+["tools_list","echo",false]
+```
+
+Run it again with `ECHO_DESCRIPTION='something else'` set and the second
+`tools_list` event has `"description_changed": true`.
+
 ## `agentwatch schema export`
 
 Writes `schema/agentwatch_event.schema.json` from the event models.

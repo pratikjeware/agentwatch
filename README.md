@@ -9,14 +9,19 @@
 
 ## Status and quickstart
 
-**M0 (setup and research) and M1 (telemetry collection) are complete.** M0 set
+**M0 (setup and research), M1 (telemetry collection) and M2 (agent-native
+telemetry) are complete.** M0 set
 up tooling, quality gates, CI, the [threat model](docs/threat-model.md), and a
 backlog of 35 planned rules with verified ATT&CK v20.1, ATLAS 2026.11 and OWASP
 2026 mappings ([docs/reference/backlog.md](docs/reference/backlog.md)). M1 adds
 the collector: macOS `eslogger` and Linux Tetragon sources, the agent lineage
 engine that tags each event with the AI agent that caused it, and the
-normaliser into the [common event schema](docs/schema.md). See the
-[M0](docs/milestones/M0.md) and [M1](docs/milestones/M1.md) reports.
+normaliser into the [common event schema](docs/schema.md). M2 adds the
+Claude Code hook logger (`agentwatch hook claude-code`) and mcp-tap
+(`agentwatch tap`), which log every tool call and MCP message in the same
+schema, with secrets redacted and rug pulls flagged. See the
+[M0](docs/milestones/M0.md), [M1](docs/milestones/M1.md) and
+[M2](docs/milestones/M2.md) reports.
 
 ```bash
 git clone https://github.com/pratikjeware/agentwatch.git && cd agentwatch
@@ -32,6 +37,12 @@ Live collection on macOS (terminal with Full Disk Access):
 ```bash
 sudo eslogger exec fork exit open write create rename unlink \
   | uv run agentwatch collect --source eslogger --snapshot --mcp-config auto --out events.ndjson
+```
+
+Log Claude Code's tool calls (prints a block to merge into `~/.claude/settings.json`):
+
+```bash
+uv run agentwatch hook settings
 ```
 
 Documentation: [installation](docs/installation.md), [usage](docs/usage.md),
@@ -170,7 +181,7 @@ agentwatch/
 │   └── rules/                   # auto-generated per-rule pages
 ├── schema/
 │   └── agentwatch_event.schema.json   # generated from collector/agentwatch/schema.py
-├── examples/                    # small synthetic sensor captures for the docs
+├── examples/                    # small sensor captures and agent-native events for the docs
 ├── collector/
 │   ├── agentwatch/
 │   │   ├── __init__.py
@@ -180,17 +191,19 @@ agentwatch/
 │   │   ├── sources/
 │   │   │   ├── eslogger.py
 │   │   │   ├── tetragon.py
-│   │   │   ├── claude_hooks.py  # M2
-│   │   │   └── mcp_tap.py       # M2
+│   │   │   ├── claude_hooks.py  # M2: hook payload -> event
+│   │   │   └── mcp_tap.py       # M2: JSON-RPC messages -> events (McpTracker)
 │   │   ├── normalize.py
 │   │   ├── schema.py            # event models (schema v1)
 │   │   ├── collect.py           # pipeline: parse, attribute, filter, normalise
-│   │   └── cli.py               # `agentwatch collect --source eslogger`
-├── mcp_tap/
-│   └── mcp_tap.py               # stdio JSON-RPC logging proxy
+│   │   ├── hooklog.py           # M2: `agentwatch hook claude-code` (ADR 0011)
+│   │   ├── tap.py               # M2: `agentwatch tap` stdio proxy (ADR 0012)
+│   │   ├── redact.py            # M2: secret redaction before logging
+│   │   ├── eventlog.py          # M2: append-only 0600 NDJSON logs
+│   │   ├── toolstore.py         # M2: SQLite first-seen tool hashes
+│   │   └── cli.py               # `agentwatch collect`, `hook`, `tap`, ...
 ├── hooks/
-│   ├── claude_code_hook.py      # writes NDJSON audit events
-│   └── settings.example.json
+│   └── settings.example.json    # Claude Code hook registration (`agentwatch hook settings`)
 ├── rules/
 │   ├── credential_access/
 │   ├── exfiltration/
@@ -258,6 +271,8 @@ Write this as `schema/agentwatch_event.schema.json`. Keep field names ECS-like s
   "mcp": { "method": "server/discover|initialize|tools/list|tools/call|subscriptions/listen", "server": "…", "tool_name": "…", "description_hash": "sha256…" }
 }
 ```
+
+> M2 added optional fields to v1 (`event.outcome`, `event.reason`, `agent.conversation_id`, `tool.use_id`, `mcp.description_changed`, ...) without breaking M1 events; the full list is in [docs/schema.md](docs/schema.md) and [ADR 0013](docs/decisions/0013-schema-v1-agent-native-fields.md).
 
 > MCP revision 2026-07-28 removed the `initialize` handshake in favour of `server/discover` and per-request `_meta`; older clients and servers still send `initialize`, so both are recorded ([ADR 0005](docs/decisions/0005-mcp-2026-07-28-stateless-protocol.md)).
 
@@ -430,19 +445,20 @@ level: high
 
 ### M2 — Agent-Native Telemetry: Hooks & MCP Tap (Week 4)
 **Tasks**
-- [ ] **Claude Code hook logger** (`hooks/claude_code_hook.py`)
+- [x] **Claude Code hook logger** (`agentwatch hook claude-code`, replacing `hooks/claude_code_hook.py`: [ADR 0011](docs/decisions/0011-claude-code-hook-logger.md))
   - Read JSON from stdin (contains `session_id`, `cwd`, `hook_event_name`, `tool_name`, `tool_input`, and `tool_response` for PostToolUse).
   - Append normalised NDJSON to `~/.agentwatch/hooks.ndjson`; **never block** (exit 0) — this is detection, not prevention.
-  - Register in `settings.example.json` for `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart` with matcher `*`.
+  - Register in `settings.example.json` for `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart` with matcher `*` (also `PostToolUseFailure` and `SessionEnd`, all `"async": true`).
   - Redact secrets in `tool_response` (regex for AWS keys, GitHub tokens, private keys) before logging.
-- [ ] **mcp-tap** (stdio proxy)
-  - Usage: replace `"command": "npx", "args": ["some-mcp"]` with `"command": "python", "args": ["mcp_tap.py", "--name", "some-mcp", "--", "npx", "some-mcp"]`.
+- [x] **mcp-tap** (stdio proxy, [ADR 0012](docs/decisions/0012-mcp-tap-transparent-stdio-proxy.md))
+  - Usage: replace `"command": "npx", "args": ["some-mcp"]` with `"command": "/path/to/agentwatch/.venv/bin/agentwatch", "args": ["tap", "--name", "some-mcp", "--", "npx", "some-mcp"]`.
   - Spawn child; pump stdin→child and child→stdout line-by-line; parse each JSON-RPC message; log `server/discover` / legacy `initialize`, `tools/list` (store per-tool `description` + `sha256`), `tools/call` (name, args), responses (truncated).
   - Store first-seen tool description hashes in SQLite for rug-pull detection.
-- [ ] Optional: adapters for other agents' logs (Gemini CLI / Aider history files).
+- [ ] Optional: adapters for other agents' logs (Gemini CLI / Aider history files). Not done in M2; see the [M2 report](docs/milestones/M2.md#known-gaps).
 
 **Deliverable:** hooks + tap produce events in the common schema.
 **Acceptance:** a tool call via Claude Code or the victim agent appears in OpenSearch with `tool.name`, `tool.input`, `agent.session_id`.
+**Status:** met up to the OpenSearch step on 2026-12-07: a live Claude Code session's tool calls were logged with those fields, valid against the schema and joined to mcp-tap events on `agent.session_id`. OpenSearch arrives in M3, whose acceptance replays these logs ([M2 report](docs/milestones/M2.md#acceptance-criterion)).
 
 ---
 

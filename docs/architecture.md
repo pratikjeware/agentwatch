@@ -17,8 +17,8 @@ today.
 | osquery inventory | Installed MCP servers, launch agents, listening ports | Later | Planned |
 | Lineage engine | Tag events with `agent.name`, `agent.session_id`, `agent.depth`, `agent.mcp_server` | M1 | Built |
 | Normaliser and event schema | Common ECS-like schema v1, generated JSON Schema | M1 | Built |
-| Claude Code hook logger | Agent-native tool-call audit log | M2 | Planned |
-| mcp-tap | stdio JSON-RPC logging proxy for MCP servers | M2 | Planned |
+| Claude Code hook logger (`agentwatch hook claude-code`) | Agent-native tool-call audit log | M2 | Built |
+| mcp-tap (`agentwatch tap`) | stdio JSON-RPC logging proxy for MCP servers | M2 | Built |
 | Vector + OpenSearch lab | Storage, search, dashboards, alerting | M3 | Planned |
 | Sigma rules + pySigma pipeline | Detections converted to several SIEM backends | M4 | Planned |
 
@@ -36,10 +36,10 @@ flowchart TB
         agent --> hooks
         agent -- spawns --> tap --> mcps
         es --> collector
-        hooks --> collector
-        tap --> collector
+        hooks -- hooks.ndjson --> vector
+        tap -- mcp.ndjson --> vector
     end
-    collector -- NDJSON --> vector["Vector / Fluent Bit"]
+    collector -- events NDJSON --> vector["Vector / Fluent Bit"]
     vector --> os["OpenSearch + Dashboards"]
     rules["Sigma rules"] --> pysigma["pySigma pipeline"] --> os
 ```
@@ -108,6 +108,50 @@ Module responsibilities, pure logic separated from I/O:
 | `agentwatch.mcpconfig`, `agentwatch.snapshot`, `agentwatch.settings` | Inputs with side effects: config files, the live process list, environment |
 | `agentwatch.cli` | Wires the above into `agentwatch collect` and `agentwatch schema` |
 
+## M2 agent-native telemetry (built)
+
+The hook logger and mcp-tap do not go through `agentwatch collect`: they write
+common-schema events directly, because their input is already structured and
+they run inside the agent's own process tree. Both reuse the M1 lineage engine
+on their own ancestor chain, so their `agent.session_id` equals the one on
+sensor events from the same agent process.
+
+```mermaid
+sequenceDiagram
+    participant CC as Claude Code (pid 300)
+    participant H as agentwatch hook claude-code
+    participant TP as agentwatch tap --name echo
+    participant SV as MCP server (echo)
+    participant L as ~/.agentwatch
+    CC->>H: PreToolUse payload on stdin (async)
+    H->>H: read own ancestors (psutil), lineage: claude_code-300-...
+    H->>L: hooks.ndjson += tool_call (redacted)
+    CC->>TP: tools/call (JSON-RPC line on stdin)
+    TP->>SV: same bytes, flushed first
+    TP->>L: mcp.ndjson += tool_call
+    SV-->>TP: result line
+    TP-->>CC: same bytes
+    TP->>L: mcp.ndjson += tool_result (excerpt, duration)
+    CC->>H: PostToolUse payload
+    H->>L: hooks.ndjson += tool_result
+```
+
+| Module | Role |
+|---|---|
+| `agentwatch.sources.claude_hooks` | Pure: hook payload + context to an event |
+| `agentwatch.sources.mcp_tap` | Pure: `McpTracker` pairs requests and responses, hashes tool definitions, builds events |
+| `agentwatch.redact` | Secret redaction, then truncation, of every logged string |
+| `agentwatch.selflineage` | Attribute the running process from its ancestor chain |
+| `agentwatch.hooklog` | Hook I/O: bounded stdin, context, append; the settings block |
+| `agentwatch.tap` | Proxy I/O: child process, two pumps, signals, exit status |
+| `agentwatch.eventlog` | Append-only logs: `flock` per line, `0600`, `O_NOFOLLOW` |
+| `agentwatch.toolstore` | SQLite table of first-seen tool definitions |
+
+Design records: [ADR 0011](decisions/0011-claude-code-hook-logger.md) (hook
+logger), [ADR 0012](decisions/0012-mcp-tap-transparent-stdio-proxy.md)
+(mcp-tap), [ADR 0013](decisions/0013-schema-v1-agent-native-fields.md) (schema
+fields).
+
 ### How lineage tagging works
 
 ```mermaid
@@ -133,6 +177,12 @@ names `agent.mcp_server`. Details and trade-offs:
 [ADR 0007](decisions/0007-agent-lineage-engine.md).
 
 ## Trust boundaries
+
+M2 adds two places where AgentWatch itself handles untrusted data: hook
+payloads (tool inputs and outputs the agent produced, possibly under attacker
+control) and MCP traffic (server-controlled text, including self-reported
+identity). Both are parsed with size bounds, redacted before writing, and
+never interpreted; mcp-tap never changes what it forwards.
 
 The four boundaries (content into context, registry into MCP process, MCP into
 context, agent into OS) and the detection opportunity at each are described in
