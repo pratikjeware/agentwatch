@@ -9,7 +9,7 @@
 
 ## Status and quickstart
 
-**M0 (setup and research) is complete and M1 (telemetry collection) is built** (its live `eslogger` acceptance run is pending). M0 set
+**M0 (setup and research) and M1 (telemetry collection) are complete.** M0 set
 up tooling, quality gates, CI, the [threat model](docs/threat-model.md), and a
 backlog of 35 planned rules with verified ATT&CK v20.1, ATLAS 2026.11 and OWASP
 2026 mappings ([docs/reference/backlog.md](docs/reference/backlog.md)). M1 adds
@@ -424,6 +424,7 @@ level: high
 
 **Deliverable:** `agentwatch collect --source eslogger --out events.ndjson` works.
 **Acceptance:** running `claude` (or victim agent) and asking it to `ls` produces exec events tagged with `agent.name`.
+**Status:** met on live `eslogger` captures on 2026-12-07 ([M1 report](docs/milestones/M1.md#live-run-2026-12-07-macos-2721)).
 
 ---
 

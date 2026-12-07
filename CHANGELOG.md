@@ -34,6 +34,9 @@ All notable changes to this project are documented here. The format follows
 - Synthetic sample captures in `examples/`; CI collects them with `--strict`
   and validates the output against the schema.
 - ADRs 0007 to 0010, the event schema page and the M1 milestone report.
+- M1 live acceptance evidence: two `eslogger` captures from macOS 27.2.1
+  collected with `--strict` (0 malformed lines, 0 schema errors, every `ls`
+  tagged `claude_code`).
 
 - M0 project scaffold: root `pyproject.toml` with a locked `uv` environment
   (Python 3.12), package `agentwatch` under `collector/`.

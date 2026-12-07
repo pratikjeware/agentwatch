@@ -15,7 +15,7 @@ ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
 | Milestone | Scope | Status |
 |---|---|---|
 | M0 | Setup and research: tooling, CI, threat model, rule backlog | Done ([report](milestones/M0.md)) |
-| M1 | Telemetry collection and agent lineage | Built; live eslogger check pending ([report](milestones/M1.md)) |
+| M1 | Telemetry collection and agent lineage | Done ([report](milestones/M1.md)) |
 | M2 | Claude Code hooks and mcp-tap | Planned |
 | M3 | SIEM lab and pipeline | Planned |
 | M4 | Detection rules v1 and test harness | Planned |
