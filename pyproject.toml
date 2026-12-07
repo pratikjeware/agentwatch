@@ -13,7 +13,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "jsonschema>=4.26,<5",
+    "psutil>=7.2,<8",
     "pydantic>=2.14,<3",
+    "pydantic-settings>=2.16,<3",
     "pyyaml>=6.0.4,<7",
     "typer>=0.29,<1",
 ]
@@ -33,6 +36,8 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "types-jsonschema>=4.26.0.20261006",
+    "types-psutil>=7.2.2.20261122",
     "types-pyyaml>=6.0.12.20261122",
     "yamllint>=1.38.0",
 ]
@@ -66,8 +71,13 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests use bare asserts by design (pytest rewrites them) and need no docstrings per test.
-"tests/**" = ["S101", "D103", "PLR2004"]
+# Tests use bare asserts by design (pytest rewrites them) and need no docstrings per test;
+# parametrized tests take one argument per parameter column; synthetic telemetry uses
+# literal /tmp paths as data (no file is created there).
+"tests/**" = ["S101", "D103", "PLR2004", "PLR0913", "PLR0917", "S108"]
+# Typer maps each function parameter to one documented CLI option, so command
+# functions legitimately take more than five (keyword-only) parameters.
+"collector/agentwatch/cli.py" = ["PLR0913"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

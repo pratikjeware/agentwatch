@@ -1,0 +1,629 @@
+{
+  "$defs": {
+    "Agent": {
+      "additionalProperties": false,
+      "description": "The ``agent`` object added by lineage tagging (README section 4).\n\nPresent when the acting process descends from a known AI agent root.",
+      "properties": {
+        "depth": {
+          "description": "Process hops from the agent root (root itself is 0).",
+          "minimum": 0,
+          "title": "Depth",
+          "type": "integer"
+        },
+        "mcp_server": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name of the MCP server the process belongs to, if any.",
+          "title": "Mcp Server"
+        },
+        "name": {
+          "description": "Agent signature name, e.g. claude_code, cursor, aider.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "root_pid": {
+          "minimum": 0,
+          "title": "Root Pid",
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "Identifier of the agent root process instance.",
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "session_id",
+        "depth",
+        "root_pid"
+      ],
+      "title": "Agent",
+      "type": "object"
+    },
+    "CodeSignature": {
+      "additionalProperties": false,
+      "description": "The ``process.code_signature`` object (macOS only).",
+      "properties": {
+        "signing_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signing Id"
+        },
+        "team_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Team Id"
+        }
+      },
+      "title": "CodeSignature",
+      "type": "object"
+    },
+    "Destination": {
+      "additionalProperties": false,
+      "description": "The ``destination`` object of a network connection.",
+      "properties": {
+        "domain": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Domain"
+        },
+        "ip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ip"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        }
+      },
+      "title": "Destination",
+      "type": "object"
+    },
+    "EventCategory": {
+      "description": "What kind of activity an event describes (``event.category``).",
+      "enum": [
+        "process",
+        "file",
+        "network",
+        "agent_tool",
+        "mcp"
+      ],
+      "title": "EventCategory",
+      "type": "string"
+    },
+    "EventInfo": {
+      "additionalProperties": false,
+      "description": "The ``event`` object: category, action and source.",
+      "properties": {
+        "action": {
+          "description": "Verb, e.g. exec, open, write, create, rename, unlink, connect, tool_call.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Action",
+          "type": "string"
+        },
+        "category": {
+          "$ref": "#/$defs/EventCategory"
+        },
+        "source": {
+          "$ref": "#/$defs/EventSource"
+        }
+      },
+      "required": [
+        "category",
+        "action",
+        "source"
+      ],
+      "title": "EventInfo",
+      "type": "object"
+    },
+    "EventSource": {
+      "description": "The telemetry source that produced an event (``event.source``).",
+      "enum": [
+        "eslogger",
+        "tetragon",
+        "claude_hooks",
+        "mcp_tap",
+        "osquery"
+      ],
+      "title": "EventSource",
+      "type": "string"
+    },
+    "File": {
+      "additionalProperties": false,
+      "description": "The ``file`` object.",
+      "properties": {
+        "operation": {
+          "$ref": "#/$defs/FileOperation"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "target_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Destination path of a rename.",
+          "title": "Target Path"
+        }
+      },
+      "required": [
+        "path",
+        "operation"
+      ],
+      "title": "File",
+      "type": "object"
+    },
+    "FileOperation": {
+      "description": "What happened to a file (``file.operation``).\n\n``open`` is used when the source reports an open without saying whether it\nwas for reading or writing (Tetragon's ``security_file_open``).",
+      "enum": [
+        "open",
+        "read",
+        "write",
+        "create",
+        "rename",
+        "delete"
+      ],
+      "title": "FileOperation",
+      "type": "string"
+    },
+    "Host": {
+      "additionalProperties": false,
+      "description": "The ``host`` object.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "os": {
+          "$ref": "#/$defs/HostOS"
+        }
+      },
+      "required": [
+        "name",
+        "os"
+      ],
+      "title": "Host",
+      "type": "object"
+    },
+    "HostOS": {
+      "description": "Operating system family of the endpoint (``host.os``).",
+      "enum": [
+        "macos",
+        "linux"
+      ],
+      "title": "HostOS",
+      "type": "string"
+    },
+    "Mcp": {
+      "additionalProperties": false,
+      "description": "The ``mcp`` object: an MCP JSON-RPC message (produced by M2 mcp-tap).",
+      "properties": {
+        "description_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description Hash"
+        },
+        "method": {
+          "minLength": 1,
+          "title": "Method",
+          "type": "string"
+        },
+        "server": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Server"
+        },
+        "tool_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Name"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "title": "Mcp",
+      "type": "object"
+    },
+    "ParentProcess": {
+      "additionalProperties": false,
+      "description": "The ``process.parent`` object.",
+      "properties": {
+        "executable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Executable"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "pid": {
+          "minimum": 0,
+          "title": "Pid",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pid"
+      ],
+      "title": "ParentProcess",
+      "type": "object"
+    },
+    "Process": {
+      "additionalProperties": false,
+      "description": "The ``process`` object: the process that performed the action.",
+      "properties": {
+        "args": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Argument vector including argv[0]; null if not observed.",
+          "title": "Args"
+        },
+        "code_signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CodeSignature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "command_line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Line"
+        },
+        "executable": {
+          "minLength": 1,
+          "title": "Executable",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParentProcess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pid": {
+          "minimum": 0,
+          "title": "Pid",
+          "type": "integer"
+        },
+        "ppid": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ppid"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Process start time.",
+          "title": "Start"
+        }
+      },
+      "required": [
+        "pid",
+        "name",
+        "executable"
+      ],
+      "title": "Process",
+      "type": "object"
+    },
+    "Tool": {
+      "additionalProperties": false,
+      "description": "The ``tool`` object: an agent tool call (produced by the M2 hook logger).",
+      "properties": {
+        "input": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "response_excerpt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Response Excerpt"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Tool",
+      "type": "object"
+    },
+    "User": {
+      "additionalProperties": false,
+      "description": "The ``user`` object: the effective user of the acting process.",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Numeric user id (euid).",
+          "title": "Id"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        }
+      },
+      "title": "User",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/pratikjeware/agentwatch/schema/agentwatch_event.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One normalised AgentWatch event (schema version 1).",
+  "properties": {
+    "@timestamp": {
+      "format": "date-time",
+      "title": "@Timestamp",
+      "type": "string"
+    },
+    "agent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "destination": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Destination"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "event": {
+      "$ref": "#/$defs/EventInfo"
+    },
+    "file": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/File"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "host": {
+      "$ref": "#/$defs/Host"
+    },
+    "mcp": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Mcp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "process": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Process"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tool": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Tool"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "user": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/User"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "@timestamp",
+    "event",
+    "host"
+  ],
+  "title": "AgentWatch event",
+  "type": "object"
+}

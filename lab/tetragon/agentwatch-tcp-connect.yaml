@@ -1,0 +1,16 @@
+---
+# AgentWatch: report outbound TCP connections (README M1, Linux source).
+# Apply with: sudo tetra tracingpolicy add lab/tetragon/agentwatch-tcp-connect.yaml
+# Based on Tetragon's examples/tracingpolicy/tcp-connect.yaml (v1.8.0); only
+# tcp_connect is hooked because the collector maps it to event.action=connect.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "agentwatch-tcp-connect"
+spec:
+  kprobes:
+    - call: "tcp_connect"
+      syscall: false
+      args:
+        - index: 0
+          type: "sock"

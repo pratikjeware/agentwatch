@@ -42,6 +42,14 @@ jobs:
         run: |
           uv run agentwatch backlog validate
           uv run agentwatch backlog docs --check
+      - name: event schema drift + example events valid
+        run: |
+          uv run agentwatch schema export --check
+          uv run agentwatch collect --source eslogger --strict \
+            -i examples/eslogger-claude-session.ndjson -o "$RUNNER_TEMP/es-events.ndjson"
+          uv run agentwatch collect --source tetragon --strict \
+            -i examples/tetragon-claude-session.ndjson -o "$RUNNER_TEMP/tg-events.ndjson"
+          uv run agentwatch schema validate "$RUNNER_TEMP/es-events.ndjson" "$RUNNER_TEMP/tg-events.ndjson"
       - name: pytest + coverage
         run: uv run pytest -q --cov --cov-report=term-missing --cov-fail-under=95
       - name: mkdocs build --strict

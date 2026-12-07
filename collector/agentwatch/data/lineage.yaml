@@ -1,0 +1,149 @@
+---
+# AgentWatch lineage signatures (see docs/configuration.md#lineage-signatures).
+#
+# Matching works on "command layers": the executable, then argv[0], then, while
+# the current command is an interpreter, the first non-option argument. So
+# `/usr/bin/env node /opt/homebrew/bin/npx -y @scope/pkg` has the layers
+# env, node and npx, and the npx layer's arguments are `-y @scope/pkg`.
+# A matcher holds when one layer satisfies every condition it lists:
+#   command           exact base name of the layer's command
+#   command_regex     regex that must fully match the command name
+#   arg_regex         regex searched in each of the layer's arguments
+#   executable_regex  regex searched in the process's executable path
+
+# Commands that run the command named by their first non-option argument.
+interpreters:
+  - env
+  - node
+  - nodejs
+  - bun
+  - deno
+  - python
+  - python3
+  - 'python3\.\d+'
+
+# Agent root processes. Lineage walks up from each process and the nearest
+# ancestor (or the process itself) that matches one of these is its agent root.
+agents:
+  - name: claude_code
+    description: >-
+      Claude Code CLI: the native binary (also bundled inside the Claude
+      desktop app) or the npm package run by Node.
+    match:
+      - command: claude
+      - command: node
+        arg_regex: '@anthropic-ai/claude-code/'
+  - name: claude_desktop
+    description: Claude desktop app on macOS, which launches local MCP servers.
+    match:
+      - command: Claude
+        executable_regex: '/Claude\.app/Contents/MacOS/Claude$'
+  - name: cursor
+    description: Cursor editor (macOS app or Linux binary) and the cursor-agent CLI.
+    match:
+      - command: Cursor
+        executable_regex: '/Cursor\.app/Contents/MacOS/Cursor$'
+      - command: cursor
+      - command: cursor-agent
+  - name: gemini_cli
+    description: Google Gemini CLI.
+    match:
+      - command: gemini
+      - command: node
+        arg_regex: '@google/gemini-cli/'
+  - name: codex
+    description: OpenAI Codex CLI.
+    match:
+      - command: codex
+      - command: node
+        arg_regex: '@openai/codex/'
+  - name: aider
+    description: Aider, run as a script or with `python -m aider`.
+    match:
+      - command: aider
+  - name: goose
+    description: Goose agent (a lab victim-agent option in README section 5).
+    match:
+      - command: goose
+
+# MCP servers. Only processes below an agent root are tested; the match
+# nearest the agent root names the server for it and all its descendants.
+# Servers listed in agent MCP config files (--mcp-config) are matched first,
+# by exact command and arguments.
+mcp_servers:
+  - description: npm package run with npx whose arguments mention mcp or modelcontextprotocol
+    match:
+      command: npx
+      arg_regex: '(?i)mcp|modelcontextprotocol'
+    name_from: first_arg
+  - description: npm package run with bunx whose arguments mention mcp or modelcontextprotocol
+    match:
+      command: bunx
+      arg_regex: '(?i)mcp|modelcontextprotocol'
+    name_from: first_arg
+  - description: Python package run with uvx whose arguments mention mcp or modelcontextprotocol
+    match:
+      command: uvx
+      arg_regex: '(?i)mcp|modelcontextprotocol'
+    name_from: first_arg
+  - description: >-
+      Server binary or script named mcp-server-*, *-mcp, *-mcp-server or
+      mcp-*
+    match:
+      command_regex: '(?i)(mcp-server-.+|.+-mcp(-server)?|mcp-.+)'
+    name_from: command
+
+# Processes whose own activity is not emitted (their descendants still are),
+# unless they touch a sensitive path. Electron helper processes of desktop
+# agents open thousands of files that say nothing about agent behaviour.
+quiet_processes:
+  - command_regex: '.+ Helper( \(.+\))?'
+
+# Sensitive paths (fnmatch patterns; `*` also matches `/`). File events on
+# these paths are kept even when no agent is involved, so detections have a
+# baseline of normal access. A leading `~/` matches any home directory.
+sensitive_paths:
+  # Cloud, cluster and container credentials
+  - '~/.aws/credentials'
+  - '~/.aws/config'
+  - '~/.aws/sso/cache/*'
+  - '~/.config/gcloud/*'
+  - '~/.azure/*'
+  - '~/.kube/config'
+  - '~/.docker/config.json'
+  # SSH, GPG and keychains
+  - '~/.ssh/*'
+  - '~/.gnupg/*'
+  - '~/Library/Keychains/*'
+  - '/Library/Keychains/*'
+  # Package registry and git credentials
+  - '~/.netrc'
+  - '~/.npmrc'
+  - '~/.pypirc'
+  - '~/.git-credentials'
+  - '~/.config/gh/hosts.yml'
+  # Secrets files in projects
+  - '*/.env'
+  - '*/.env.*'
+  # Browser session stores
+  - '~/Library/Application Support/Google/Chrome/*/Cookies'
+  - '~/Library/Application Support/Google/Chrome/*/Login Data'
+  - '~/Library/Application Support/Firefox/Profiles/*/cookies.sqlite'
+  - '~/.config/google-chrome/*/Cookies'
+  # Agent and MCP configuration (guardrail tampering, MCP persistence)
+  - '~/.claude.json'
+  - '~/.claude/settings.json'
+  - '~/.claude/settings.local.json'
+  - '*/.claude/settings.json'
+  - '*/.claude/settings.local.json'
+  - '*/.mcp.json'
+  - '~/.cursor/mcp.json'
+  - '*/.cursor/mcp.json'
+  - '~/.gemini/settings.json'
+  - '~/.codex/config.toml'
+  - '~/Library/Application Support/Claude/claude_desktop_config.json'
+  # Linux system secrets
+  - '/etc/shadow'
+  - '/etc/gshadow'
+  - '/etc/sudoers'
+  - '/etc/sudoers.d/*'

@@ -61,6 +61,12 @@ repos:
         language: system
         files: ^(backlog/|mappings/|docs/reference/backlog\.md|collector/agentwatch/)
         pass_filenames: false
+      - id: event-schema
+        name: event schema drift
+        entry: uv run --frozen agentwatch schema export --check
+        language: system
+        files: ^(collector/agentwatch/schema\.py|schema/)
+        pass_filenames: false
       - id: bandit
         name: bandit
         entry: uv run --frozen bandit -c pyproject.toml -r collector -ll

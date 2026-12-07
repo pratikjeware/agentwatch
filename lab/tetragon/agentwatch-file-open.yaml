@@ -1,0 +1,54 @@
+---
+# AgentWatch: report opens of sensitive files (README M1, Linux source).
+# Apply with: sudo tetra tracingpolicy add lab/tetragon/agentwatch-file-open.yaml
+# Checked against Tetragon v1.8.0 (selectors: Prefix and Postfix on file args;
+# separate selectors are ORed, values within one matchArgs entry are ORed).
+# Keep this list in step with `sensitive_paths` in
+# collector/agentwatch/data/lineage.yaml; Postfix values must be exact
+# suffixes, so directories are listed by their well-known files.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "agentwatch-file-open"
+spec:
+  kprobes:
+    - call: "security_file_open"
+      syscall: false
+      args:
+        - index: 0
+          type: "file"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "/etc/shadow"
+                - "/etc/gshadow"
+                - "/etc/sudoers"
+                - "/root/.ssh/"
+                - "/root/.aws/"
+        - matchArgs:
+            - index: 0
+              operator: "Postfix"
+              values:
+                - "/.aws/credentials"
+                - "/.aws/config"
+                - "/.ssh/id_rsa"
+                - "/.ssh/id_ecdsa"
+                - "/.ssh/id_ed25519"
+                - "/.ssh/authorized_keys"
+                - "/.kube/config"
+                - "/.docker/config.json"
+                - "/.netrc"
+                - "/.npmrc"
+                - "/.pypirc"
+                - "/.git-credentials"
+                - "/.config/gh/hosts.yml"
+                - "/.env"
+                - "/.claude.json"
+                - "/.claude/settings.json"
+                - "/.claude/settings.local.json"
+                - "/.mcp.json"
+                - "/.cursor/mcp.json"
+                - "/.gemini/settings.json"
+                - "/.codex/config.toml"
