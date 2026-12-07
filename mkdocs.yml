@@ -51,6 +51,7 @@ nav:
   - Installation: installation.md
   - Usage: usage.md
   - Configuration: configuration.md
+  - Event schema: schema.md
   - Development: development.md
   - Evaluation: evaluation.md
   - Reference:
@@ -62,5 +63,10 @@ nav:
       - 0004 Pinned framework catalogue: decisions/0004-pinned-framework-catalogue.md
       - 0005 MCP 2026-07-28: decisions/0005-mcp-2026-07-28-stateless-protocol.md
       - 0006 Quality gates: decisions/0006-quality-gates-and-supply-chain.md
+      - 0007 Agent lineage engine: decisions/0007-agent-lineage-engine.md
+      - 0008 eslogger field mapping: decisions/0008-eslogger-field-mapping.md
+      - 0009 Tetragon as the Linux sensor: decisions/0009-linux-sensor-tetragon.md
+      - 0010 MCP configs and snapshot without osquery: decisions/0010-mcp-config-and-snapshot-without-osquery.md
   - Milestones:
       - M0 Setup and research: milestones/M0.md
+      - M1 Telemetry collection: milestones/M1.md

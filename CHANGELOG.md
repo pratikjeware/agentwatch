@@ -8,6 +8,33 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- M1 telemetry collection: `agentwatch collect --source eslogger|tetragon`
+  reads sensor JSON Lines, tags each event with the AI agent that caused it and
+  writes common-schema NDJSON. Early filter keeps agent activity and
+  sensitive-path file events; `--all`, `--snapshot`, `--mcp-config`,
+  `--signatures` and `--strict` options.
+- macOS source for Apple `eslogger` (exec, fork, exit, open, write, create,
+  rename, unlink), field mapping checked against the macOS 27.2 SDK headers.
+- Linux source for Cilium Tetragon (`process_exec`, `process_exit`, and
+  `process_kprobe` for `tcp_connect`, `security_file_open`,
+  `security_file_permission`), with TracingPolicies in `lab/tetragon/`.
+- Lineage engine: process table keyed by (pid, start time), parent links that
+  survive reparenting, bounded size, nearest-agent-root attribution with
+  `agent.name`, `agent.session_id`, `agent.depth`, `agent.root_pid` and
+  `agent.mcp_server`.
+- Lineage signatures in `collector/agentwatch/data/lineage.yaml`: Claude Code,
+  Claude desktop, Cursor, Gemini CLI, Codex, Aider and Goose roots; MCP server
+  launchers; quiet Electron helpers; sensitive paths.
+- MCP servers read from agent config files (Claude Code, Claude Desktop,
+  Cursor, Gemini CLI, Codex) and an optional `psutil` process snapshot.
+- Common event schema v1 as pydantic models, with the generated
+  `schema/agentwatch_event.schema.json`; `agentwatch schema export [--check]`
+  and `agentwatch schema validate`.
+- Typed collector settings (`pydantic-settings`) and `.env.example`.
+- Synthetic sample captures in `examples/`; CI collects them with `--strict`
+  and validates the output against the schema.
+- ADRs 0007 to 0010, the event schema page and the M1 milestone report.
+
 - M0 project scaffold: root `pyproject.toml` with a locked `uv` environment
   (Python 3.12), package `agentwatch` under `collector/`.
 - `backlog/rules.yaml`: 35 planned detection rules from README section 8 with

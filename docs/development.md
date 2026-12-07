@@ -24,6 +24,7 @@ uv run yamllint --strict .
 uv run deptry .
 uv run agentwatch backlog validate
 uv run agentwatch backlog docs --check
+uv run agentwatch schema export --check
 uv run pytest -q --cov --cov-fail-under=95
 uv run bandit -c pyproject.toml -r collector -ll
 uvx --from semgrep==1.188.0 semgrep scan --config p/python --error --metrics off collector scripts
@@ -45,6 +46,11 @@ Or run everything pre-commit knows about with
 | `collector/agentwatch/` | The Python package (one root `pyproject.toml`, see [ADR 0002](decisions/0002-single-root-pyproject.md)) |
 | `backlog/rules.yaml` | Planned rules (source of truth until each rule is written) |
 | `mappings/` | Pinned ATT&CK, ATLAS and OWASP identifiers |
+| `collector/agentwatch/sources/` | Sensor parsers (eslogger, Tetragon) |
+| `collector/agentwatch/data/lineage.yaml` | Agent, MCP, quiet-process and sensitive-path signatures |
+| `schema/agentwatch_event.schema.json` | Generated event JSON Schema (do not edit by hand) |
+| `lab/tetragon/` | Tetragon TracingPolicies for the Linux lab VM |
+| `examples/` | Small synthetic sensor captures used by the docs and tests |
 | `scripts/` | Repository automation (`file_backlog_issues.sh`) |
 | `tests/` | pytest suite |
 | `docs/` | MkDocs site, ADRs, milestone reports |
@@ -85,11 +91,56 @@ the backlog to the replacement it names, write down the change in the PR, and
 re-run. Bump the OWASP `as_of` dates in `mappings/owasp.yaml` whenever you
 re-check the OWASP pages.
 
+## The collector
+
+### Recognising a new agent
+
+1. Add an entry under `agents:` in `collector/agentwatch/data/lineage.yaml`
+   ([format](configuration.md#lineage-signatures)). Prefer an exact `command`
+   name; add `arg_regex` when the agent runs under an interpreter (for example
+   `command: node` with `arg_regex: '@vendor/agent-cli/'`).
+2. Add a test in `tests/test_lineage.py` that builds the agent's real process
+   tree with `spawn(...)` and asserts the attribution, plus a negative case
+   (a similar process that is not the agent).
+3. Run the tests and update the agent list in `docs/configuration.md` and
+   `docs/schema.md`.
+
+### Adding a sensor event type
+
+1. Check the field names in the sensor's own reference (SDK headers for
+   eslogger, `tetragon.proto` for Tetragon) and note the version in the
+   module docstring.
+2. Add a handler in `collector/agentwatch/sources/<sensor>.py` that returns an
+   `Observation`; use the `sources.fields` accessors so malformed input
+   raises `SourceFormatError` with the field path.
+3. Add builders to `tests/sensors.py` and parser tests with at least one
+   malformed record.
+4. If the event needs a new schema field, change `collector/agentwatch/schema.py`,
+   run `uv run agentwatch schema export` and commit the regenerated
+   `schema/agentwatch_event.schema.json`; document the field in
+   `docs/schema.md`.
+
+### Checking against a real capture
+
+Synthetic records follow the documented formats, but sensors change. Before a
+milestone report, capture a short real session and run it through the
+collector with `--strict` (any format surprise then fails loudly):
+
+```bash
+sudo eslogger exec fork exit open > ~/agentwatch-capture/es.ndjson   # Ctrl+C after ~30 s
+uv run agentwatch collect --source eslogger --strict -i ~/agentwatch-capture/es.ndjson -o /tmp/ev.ndjson
+uv run agentwatch schema validate /tmp/ev.ndjson
+```
+
+Never commit a raw capture: eslogger includes every process's environment.
+
 ## Writing code
 
 - Pure logic in its own module, I/O at the edges (`fileio`, `cli`).
 - One exception type per module (`BacklogError`, `CatalogError`,
-  `FileInputError`, `RefreshError`); the CLI maps them to exit code 1.
+  `FileInputError`, `RefreshError`, `SignatureError`, `SourceFormatError`,
+  `CollectError`, `McpConfigError`, `SchemaFileError`); the CLI maps them to
+  exit code 1.
 - Google-style docstrings on every public function and class.
 - No `print` for diagnostics: use `logging.getLogger("agentwatch.<module>")`.
 - Tests next to the behaviour they cover, with at least one negative or edge

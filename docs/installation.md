@@ -10,9 +10,12 @@
 | gh (GitHub CLI) | any recent | Filing backlog issues only | Must be authenticated |
 | jq | 1.6 or later | Filing backlog issues only | |
 
-Later milestones add Docker Desktop or Colima (M3 lab), osquery (M1), Ollama
-(M5 victim agent) and UTM, VirtualBox or Multipass for the Linux VM (M1, M5).
-Each milestone's report lists the exact versions it was tested with.
+| eslogger | built into macOS 13+ (tested on macOS 27.2.1) | macOS telemetry (M1) | Needs `sudo` and Full Disk Access |
+| Tetragon | v1.8.0 | Linux telemetry (M1) | In the Ubuntu lab VM |
+
+Later milestones add Docker Desktop or Colima (M3 lab), osquery (inventory
+snapshots), Ollama (M5 victim agent) and UTM, VirtualBox or Multipass for the
+Linux VM. Each milestone's report lists the exact versions it was tested with.
 
 ## Install
 
@@ -27,14 +30,43 @@ uv run pre-commit install        # run the quality gates on every commit
 ## macOS notes
 
 - Install uv with Homebrew (`brew install uv`) or the official installer.
-- From M1, `eslogger` needs macOS 13 or later and a terminal with Full Disk
-  Access (System Settings, Privacy & Security, Full Disk Access).
+
+### macOS: eslogger
+
+`eslogger` ships with macOS 13 and later. Like every Endpoint Security client
+it must run as root, and the app it runs from needs Full Disk Access:
+
+1. System Settings > Privacy & Security > Full Disk Access: enable your
+   terminal app (Terminal, iTerm2, ...). Restart the terminal.
+2. Check it works (Ctrl+C to stop):
+
+   ```bash
+   sudo eslogger exec | head -c 300
+   ```
+
+3. Collect: see [usage](usage.md#live-on-macos).
+
+`eslogger` output includes every process's environment variables on exec. The
+collector never copies them into events, but keep raw captures private.
 
 ## Linux notes
 
-- Any distribution with glibc works for M0. From M1, Tetragon or Falco need a
-  kernel with BTF (most kernels 5.8 and later); the lab uses Ubuntu 24.04 in a
-  VM.
+- Any distribution with glibc runs the collector. Tetragon needs a kernel with
+  BTF (most kernels 5.8 and later); the lab uses Ubuntu 24.04 in a VM.
+
+### Linux: Tetragon
+
+Follow the upstream install guide for your distribution
+(<https://tetragon.io/docs/installation/>), then load AgentWatch's two
+TracingPolicies (process execution needs none; it is built in):
+
+```bash
+sudo tetra tracingpolicy add lab/tetragon/agentwatch-file-open.yaml
+sudo tetra tracingpolicy add lab/tetragon/agentwatch-tcp-connect.yaml
+sudo tetra tracingpolicy list
+```
+
+Then collect: see [usage](usage.md#live-on-linux-tetragon).
 
 ## Troubleshooting
 
@@ -44,3 +76,7 @@ uv run pre-commit install        # run the quality gates on every commit
 | `error: Failed to fetch` behind a TLS-intercepting proxy | Set `UV_SYSTEM_CERTS=1` so uv trusts the system certificate store |
 | pre-commit's gitleaks hook fails to build | It needs Go to build the hook; install Go or run `gitleaks` from its release binary |
 | `agentwatch: command not found` | Use `uv run agentwatch`, or activate `.venv` |
+| `eslogger` fails with an error naming `NOT_PERMITTED` (`ES_NEW_CLIENT_RESULT_ERR_NOT_PERMITTED` in the SDK) | The terminal lacks Full Disk Access; grant it and restart the terminal |
+| `eslogger` fails with an error naming `NOT_PRIVILEGED` | Run it with `sudo` |
+| `collect` writes no events | Run with `--all` to see everything the sensor sends; add `--snapshot` if the agent started before the collector |
+| Many `skipping malformed line` warnings | The sensor's JSON changed (eslogger is not a stable API, [ADR 0008](decisions/0008-eslogger-field-mapping.md)); the warning names the field at fault |

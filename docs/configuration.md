@@ -1,11 +1,73 @@
 # Configuration
 
-M0 has no runtime settings and reads no environment variables, so there is no
-`.env` file yet. Typed settings (`pydantic-settings`, with a `.env.example`)
-arrive with the collector in M1, when the first runtime setting exists.
+Behaviour is configured through CLI options (see [usage](usage.md)), the
+collector settings below, and the files described on this page.
 
-Behaviour is configured through CLI options (see [usage](usage.md)) and the
-files below.
+## Collector settings
+
+Typed with `pydantic-settings` (`collector/agentwatch/settings.py`). Sources,
+in increasing precedence: defaults, a `.env` file in the working directory,
+`AGENTWATCH_*` environment variables, then command-line options.
+[`.env.example`](https://github.com/pratikjeware/agentwatch/blob/main/.env.example)
+lists them all; none is a secret.
+
+| Variable | Type | Default | Effect |
+|---|---|---|---|
+| `AGENTWATCH_SIGNATURES` | path | built-in `agentwatch/data/lineage.yaml` | Lineage signature file (`--signatures` overrides) |
+| `AGENTWATCH_HOST_NAME` | string | system host name | `host.name` for sources that do not report one (Tetragon reports `node_name`) |
+| `AGENTWATCH_MAX_LINE_CHARS` | int, 1024 to 67,108,864 | 1,048,576 | Longer input lines are skipped and counted as oversized |
+| `AGENTWATCH_MAX_PROCESSES` | int, 128 to 4,194,304 | 65,536 | Lineage process-table bound; on overflow exited records are evicted first, then the oldest |
+
+## Lineage signatures
+
+`collector/agentwatch/data/lineage.yaml` decides which processes are agent
+roots, which are MCP servers, which are too noisy to report, and which paths
+are sensitive. Copy it and pass `--signatures` to change it. The design is in
+[ADR 0007](decisions/0007-agent-lineage-engine.md).
+
+**Command layers.** Matching looks at each process as a list of command
+layers: the executable, then `argv[0]` (if different), then, while the current
+command is an `interpreters` entry, the first non-option argument. For
+`/usr/bin/env node /opt/homebrew/bin/npx -y @scope/pkg` the layers are `env`,
+`node` and `npx`, and the `npx` layer's arguments are `-y @scope/pkg`.
+
+**Matchers** hold when one layer satisfies every condition given (at least
+one is required):
+
+| Key | Meaning |
+|---|---|
+| `command` | Exact base name of the layer's command |
+| `command_regex` | Regex that must fully match the command name |
+| `arg_regex` | Regex searched in each of the layer's arguments; one hit is enough |
+| `executable_regex` | Regex searched in the process's executable path |
+
+| Top-level key | Type | Meaning |
+|---|---|---|
+| `interpreters` | list of regex (full match) | Commands that run the command named by their first non-option argument |
+| `agents` | list of `{name, description, match: [matcher...]}` | Agent roots; `name` is lowercase `[a-z][a-z0-9_]*`, unique; the first signature that matches wins |
+| `mcp_servers` | list of `{description, match: matcher, name_from}` | MCP servers below an agent root; `name_from` is `first_arg` (first non-option argument after the command, version suffix removed) or `command` |
+| `quiet_processes` | list of matchers | Processes whose own events are dropped unless the path is sensitive; descendants are unaffected |
+| `sensitive_paths` | list of globs | `*` matches anything including `/`, `?` one character, a leading `~/` any home directory (`/Users/*`, `/home/*`, `/root`, `/var/root`) |
+
+Built-in agents: `claude_code`, `claude_desktop`, `cursor`, `gemini_cli`,
+`codex`, `aider`, `goose`.
+
+## MCP config files
+
+`--mcp-config auto` reads these per-user files when they exist, and
+`--mcp-config PATH` adds any other file in the same formats
+([ADR 0010](decisions/0010-mcp-config-and-snapshot-without-osquery.md)):
+
+| File | Format |
+|---|---|
+| `~/.claude.json` | JSON: `mcpServers` and `projects.<path>.mcpServers` |
+| `~/Library/Application Support/Claude/claude_desktop_config.json`, `~/.config/Claude/claude_desktop_config.json` | JSON: `mcpServers` |
+| `~/.cursor/mcp.json`, `~/.gemini/settings.json`, project `.mcp.json` | JSON: `mcpServers` |
+| `~/.codex/config.toml` | TOML: `[mcp_servers.<name>]` |
+
+Each local server (`command` plus `args`) matches a process whose command
+layer has the same command base name and exactly those arguments. Servers with
+a `url` (remote) are skipped.
 
 ## `backlog/rules.yaml`
 
@@ -48,6 +110,10 @@ identifier defined twice is an error.
 |---|---|---|
 | Backlog and catalogue YAML | 5 MiB | Hand-written files; anything larger is a mistake or hostile |
 | Upstream MITRE files (`mappings refresh`) | 256 MiB | The ATT&CK bundle is about 55 MB |
+| Collector input line | `AGENTWATCH_MAX_LINE_CHARS` (1 Mi characters) | Read in bounded chunks; a longer line is skipped |
+| MCP config files | 32 MiB | `~/.claude.json` grows with project history |
+| Event files (`schema validate`) | 256 MiB | |
+| Lineage | 65,536 processes, 64 parent hops, 8 command layers | Bounded memory and work per event |
 
 YAML is always parsed with the safe loader, so tags such as
 `!!python/object` are rejected.

@@ -9,21 +9,33 @@
 
 ## Status and quickstart
 
-**M0 (setup and research) is complete.** The repository has its tooling, quality
-gates, CI, the [threat model](docs/threat-model.md), and a backlog of 35 planned
-rules with verified ATT&CK v20.1, ATLAS 2026.11 and OWASP 2026 mappings
-([docs/reference/backlog.md](docs/reference/backlog.md)), each filed as a GitHub
-issue labelled `detection-rule`. See the [M0 report](docs/milestones/M0.md).
+**M0 (setup and research) is complete and M1 (telemetry collection) is built** (its live `eslogger` acceptance run is pending). M0 set
+up tooling, quality gates, CI, the [threat model](docs/threat-model.md), and a
+backlog of 35 planned rules with verified ATT&CK v20.1, ATLAS 2026.11 and OWASP
+2026 mappings ([docs/reference/backlog.md](docs/reference/backlog.md)). M1 adds
+the collector: macOS `eslogger` and Linux Tetragon sources, the agent lineage
+engine that tags each event with the AI agent that caused it, and the
+normaliser into the [common event schema](docs/schema.md). See the
+[M0](docs/milestones/M0.md) and [M1](docs/milestones/M1.md) reports.
 
 ```bash
 git clone https://github.com/pratikjeware/agentwatch.git && cd agentwatch
 uv sync                              # Python 3.12 + locked dev tools
 uv run agentwatch backlog validate   # OK: 35 rules, all mappings verified
+uv run agentwatch collect --source eslogger -i examples/eslogger-claude-session.ndjson
 uv run pytest -q --cov               # tests with coverage gate
 uv run mkdocs serve                  # docs site at http://127.0.0.1:8000
 ```
 
+Live collection on macOS (terminal with Full Disk Access):
+
+```bash
+sudo eslogger exec fork exit open write create rename unlink \
+  | uv run agentwatch collect --source eslogger --snapshot --mcp-config auto --out events.ndjson
+```
+
 Documentation: [installation](docs/installation.md), [usage](docs/usage.md),
+[event schema](docs/schema.md),
 [development](docs/development.md), [architecture decisions](docs/decisions/).
 
 ---
@@ -154,21 +166,25 @@ agentwatch/
 ├── docs/                        # MkDocs site
 │   ├── index.md
 │   ├── threat-model.md
-│   ├── schema.md
+│   ├── schema.md                # event fields and source mapping
 │   └── rules/                   # auto-generated per-rule pages
 ├── schema/
-│   ├── agentwatch_event.schema.json
-│   └── field_mapping.yaml       # eslogger/tetragon/hooks → common schema
+│   └── agentwatch_event.schema.json   # generated from collector/agentwatch/schema.py
+├── examples/                    # small synthetic sensor captures for the docs
 ├── collector/
 │   ├── agentwatch/
 │   │   ├── __init__.py
+│   │   ├── data/lineage.yaml    # agent, MCP, quiet-process and sensitive-path signatures
 │   │   ├── lineage.py           # process-tree walk, agent detection
+│   │   ├── signatures.py        # signature loading and matching
 │   │   ├── sources/
 │   │   │   ├── eslogger.py
 │   │   │   ├── tetragon.py
-│   │   │   ├── claude_hooks.py
-│   │   │   └── mcp_tap.py
+│   │   │   ├── claude_hooks.py  # M2
+│   │   │   └── mcp_tap.py       # M2
 │   │   ├── normalize.py
+│   │   ├── schema.py            # event models (schema v1)
+│   │   ├── collect.py           # pipeline: parse, attribute, filter, normalise
 │   │   └── cli.py               # `agentwatch collect --source eslogger`
 ├── mcp_tap/
 │   └── mcp_tap.py               # stdio JSON-RPC logging proxy
@@ -190,6 +206,7 @@ agentwatch/
 │   ├── test_rules.py
 │   └── test_schema.py
 ├── lab/
+│   ├── tetragon/                # TracingPolicies for the Linux VM (M1)
 │   ├── docker-compose.yml       # OpenSearch, Dashboards, Vector
 │   ├── victim_agent/            # tiny LangGraph/Ollama agent with shell+fetch tools
 │   ├── malicious_mcp/           # deliberately bad MCP servers (lab-only, defanged)
@@ -392,18 +409,18 @@ level: high
 
 ### M1 — Telemetry Collection (Weeks 2–3)
 **Tasks**
-- [ ] **macOS eslogger source**
+- [x] **macOS eslogger source** ([ADR 0008](docs/decisions/0008-eslogger-field-mapping.md))
   - Run: `sudo eslogger exec fork exit open write create rename unlink > /tmp/es.ndjson` (terminal needs Full Disk Access).
   - Parse JSON: map `event.exec.target.executable.path`, `event.exec.args`, `process.audit_token.pid`, `process.ppid`, `process.signing_id`, `process.team_id`.
   - Handle volume: filter early (only keep events whose lineage hits an agent root, plus sensitive-path opens).
-- [ ] **Linux source** (Ubuntu VM): install Tetragon (or Falco) and apply a TracingPolicy for `sys_execve`, `security_file_open` on sensitive paths, `tcp_connect`.
-- [ ] **Lineage engine** (`lineage.py`)
+- [x] **Linux source** (Ubuntu VM): Tetragon, with TracingPolicies in `lab/tetragon/` for `security_file_open` on sensitive paths and `tcp_connect`; process exec is built into Tetragon, so no `sys_execve` policy is needed ([ADR 0009](docs/decisions/0009-linux-sensor-tetragon.md)).
+- [x] **Lineage engine** (`lineage.py`, [ADR 0007](docs/decisions/0007-agent-lineage-engine.md))
   - Maintain in-memory pid→(ppid, exe, args, start_time) map from exec/fork/exit events.
   - Agent root signatures (configurable YAML): process names / args (e.g. `node` with `claude` in argv, `gemini`, `aider`, `cursor`, `codex`).
-  - MCP server detection: child of agent root started with argv matching `npx … mcp`, `uvx …`, `*-mcp-server`, or listed in agent MCP config files (read via osquery).
+  - MCP server detection: child of agent root started with argv matching `npx … mcp`, `uvx …`, `*-mcp-server`, or listed in agent MCP config files (read directly, not via osquery: [ADR 0010](docs/decisions/0010-mcp-config-and-snapshot-without-osquery.md)).
   - Emit `agent.*` fields; handle pid reuse with `start_time`.
-- [ ] **Normaliser** → common schema; validate with `jsonschema`.
-- [ ] Unit tests for lineage with synthetic process trees.
+- [x] **Normaliser** → common schema; validate with `jsonschema` (`agentwatch schema validate`).
+- [x] Unit tests for lineage with synthetic process trees.
 
 **Deliverable:** `agentwatch collect --source eslogger --out events.ndjson` works.
 **Acceptance:** running `claude` (or victim agent) and asking it to `ls` produces exec events tagged with `agent.name`.

@@ -14,6 +14,95 @@ input error, with the reason logged to stderr; results go to stdout.
 Global options go before the command group:
 `uv run agentwatch --log-format json backlog validate`.
 
+## `agentwatch collect`
+
+Reads sensor output (JSON Lines), attributes each event to the AI agent that
+caused it, keeps the events that matter and writes common-schema NDJSON
+([event schema](schema.md)).
+
+| Option | Default | Effect |
+|---|---|---|
+| `--source eslogger\|tetragon` | required | Input format |
+| `--input FILE`, `-i` | `-` (stdin) | Sensor JSON Lines |
+| `--out FILE`, `-o` | `-` (stdout) | NDJSON output; parent directories are created |
+| `--snapshot` | off | Seed lineage from the processes already running (recommended for live use) |
+| `--mcp-config PATH\|auto` | none | Learn MCP server commands from agent config files; `auto` reads the per-user defaults; repeatable |
+| `--all` | off | Emit every supported event, not only agent activity and sensitive paths |
+| `--signatures FILE` | built-in | Lineage signature YAML ([configuration](configuration.md#lineage-signatures)) |
+| `--strict` | off | Stop with exit 1 at the first malformed or oversized line instead of skipping it |
+
+What is kept: every exec, file and network event whose process descends from
+an agent root, plus file events on sensitive paths from any process. Fork and
+exit records only maintain the process table. Electron helper processes
+(`* Helper (...)`) are kept only when they touch a sensitive path.
+
+### Live on macOS
+
+The terminal needs Full Disk Access ([installation](installation.md#macos-eslogger)):
+
+```bash
+sudo eslogger exec fork exit open write create rename unlink \
+  | uv run agentwatch collect --source eslogger --snapshot --mcp-config auto \
+      --out ~/agentwatch/events.ndjson
+```
+
+Stop with Ctrl+C. `eslogger` suppresses events from its own process group, so
+the collector in the same pipeline does not log itself.
+
+### Live on Linux (Tetragon)
+
+```bash
+sudo tetra getevents -o json \
+  | uv run agentwatch collect --source tetragon --snapshot --out events.ndjson
+```
+
+### Trying it without a sensor
+
+`examples/` holds small synthetic captures of a Claude Code session:
+
+```console
+$ uv run agentwatch collect --source eslogger -i examples/eslogger-claude-session.ndjson -o events.ndjson
+INFO agentwatch.cli: lineage engine ready
+INFO agentwatch.cli: collection finished: 13 lines read, 5 events written to events.ndjson, 2 filtered out, 1 ignored, 0 malformed
+$ jq -c '[.event.action, .process.name, .agent.name, .agent.depth]' events.ndjson
+["exec","zsh","claude_code",1]
+["exec","ls","claude_code",2]
+["exec","cat","claude_code",2]
+["open","cat","claude_code",2]
+["open","vim",null,null]
+```
+
+The last event is `vim` (started from Terminal, not by an agent) opening
+`~/.ssh/id_ed25519`: kept because the path is sensitive, with no `agent` field.
+
+Malformed lines are counted and logged with their line number and the field at
+fault, for example
+`WARNING agentwatch.collect: skipping malformed line` with
+`reason: process.start_time: expected a non-empty string` in JSON log format.
+
+## `agentwatch schema export`
+
+Writes `schema/agentwatch_event.schema.json` from the event models.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--out FILE` | `schema/agentwatch_event.schema.json` | Schema file |
+| `--check` | off | Do not write; exit 1 if the file differs (CI uses this) |
+
+## `agentwatch schema validate`
+
+Checks every line of one or more NDJSON files against the schema; exit 1 if any
+line is invalid.
+
+```console
+$ uv run agentwatch schema validate events.ndjson
+events.ndjson: 5 events, 0 invalid
+```
+
+| Option | Default |
+|---|---|
+| `--schema FILE` | `schema/agentwatch_event.schema.json` |
+
 ## `agentwatch version`
 
 ```console

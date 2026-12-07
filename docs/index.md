@@ -15,7 +15,7 @@ ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
 | Milestone | Scope | Status |
 |---|---|---|
 | M0 | Setup and research: tooling, CI, threat model, rule backlog | Done ([report](milestones/M0.md)) |
-| M1 | Telemetry collection and agent lineage | Planned |
+| M1 | Telemetry collection and agent lineage | Built; live eslogger check pending ([report](milestones/M1.md)) |
 | M2 | Claude Code hooks and mcp-tap | Planned |
 | M3 | SIEM lab and pipeline | Planned |
 | M4 | Detection rules v1 and test harness | Planned |
@@ -30,6 +30,8 @@ ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
 - [Detection backlog](reference/backlog.md): all 35 planned rules with verified
   ATT&CK, ATLAS and OWASP mappings.
 - [Installation](installation.md) and [usage](usage.md) for the `agentwatch`
-  CLI.
+  CLI, including live collection with `eslogger` and Tetragon.
+- [Event schema](schema.md): the common event format every source is
+  normalised into.
 - [Development](development.md) for the quality gates and how to add a rule.
 - [Architecture decisions](decisions/0001-record-architecture-decisions.md).
