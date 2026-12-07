@@ -4,6 +4,19 @@
       "additionalProperties": false,
       "description": "The ``agent`` object added by lineage tagging (README section 4).\n\nPresent when the acting process descends from a known AI agent root.",
       "properties": {
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The agent's own session identifier (Claude Code's session_id), which changes on /clear while session_id (the root process instance) does not.",
+          "title": "Conversation Id"
+        },
         "depth": {
           "description": "Process hops from the agent root (root itself is 0).",
           "minimum": 0,
@@ -23,11 +36,37 @@
           "description": "Name of the MCP server the process belongs to, if any.",
           "title": "Mcp Server"
         },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Model the agent reported at start.",
+          "title": "Model"
+        },
         "name": {
           "description": "Agent signature name, e.g. claude_code, cursor, aider.",
           "pattern": "^[a-z][a-z0-9_]*$",
           "title": "Name",
           "type": "string"
+        },
+        "permission_mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Agent permission mode, e.g. default, plan, bypassPermissions.",
+          "title": "Permission Mode"
         },
         "root_pid": {
           "minimum": 0,
@@ -135,6 +174,7 @@
         "file",
         "network",
         "agent_tool",
+        "agent_session",
         "mcp"
       ],
       "title": "EventCategory",
@@ -152,6 +192,31 @@
         },
         "category": {
           "$ref": "#/$defs/EventCategory"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Outcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Result of a tool call or MCP request, when known."
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the event happened, e.g. a session start source (startup, resume) or a session end reason.",
+          "title": "Reason"
         },
         "source": {
           "$ref": "#/$defs/EventSource"
@@ -254,8 +319,47 @@
     },
     "Mcp": {
       "additionalProperties": false,
-      "description": "The ``mcp`` object: an MCP JSON-RPC message (produced by M2 mcp-tap).",
+      "description": "The ``mcp`` object: an MCP JSON-RPC message (mcp-tap) or MCP tool call (hook logger).",
       "properties": {
+        "definition_changed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Definition differs from the first one seen.",
+          "title": "Definition Changed"
+        },
+        "definition_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SHA-256 (hex) of a listed tool's whole canonical definition.",
+          "title": "Definition Hash"
+        },
+        "description_changed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Description differs from the first one seen (rug pull).",
+          "title": "Description Changed"
+        },
         "description_hash": {
           "anyOf": [
             {
@@ -266,12 +370,76 @@
             }
           ],
           "default": null,
+          "description": "SHA-256 (hex) of a listed tool's description.",
           "title": "Description Hash"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/McpDirection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "JSON-RPC error code.",
+          "title": "Error Code"
+        },
+        "first_description_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "description_hash when this server and tool were first seen.",
+          "title": "First Description Hash"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "JSON-RPC id, as a string.",
+          "title": "Id"
         },
         "method": {
           "minLength": 1,
           "title": "Method",
           "type": "string"
+        },
+        "protocol_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "MCP protocol version the client sent or the server chose.",
+          "title": "Protocol Version"
         },
         "server": {
           "anyOf": [
@@ -283,7 +451,32 @@
             }
           ],
           "default": null,
+          "description": "Server name from the agent's config (mcp-tap --name).",
           "title": "Server"
+        },
+        "server_info": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/McpServerInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A listed tool's description, redacted and truncated.",
+          "title": "Tool Description"
         },
         "tool_name": {
           "anyOf": [
@@ -303,6 +496,56 @@
       ],
       "title": "Mcp",
       "type": "object"
+    },
+    "McpDirection": {
+      "description": "Which way an MCP message travelled through mcp-tap (``mcp.direction``).",
+      "enum": [
+        "client_to_server",
+        "server_to_client"
+      ],
+      "title": "McpDirection",
+      "type": "string"
+    },
+    "McpServerInfo": {
+      "additionalProperties": false,
+      "description": "The ``mcp.server_info`` object: identity the server reports about itself (untrusted).",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "title": "McpServerInfo",
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "Whether the action the event describes succeeded (``event.outcome``, as in ECS).",
+      "enum": [
+        "success",
+        "failure"
+      ],
+      "title": "Outcome",
+      "type": "string"
     },
     "ParentProcess": {
       "additionalProperties": false,
@@ -439,6 +682,19 @@
           "default": null,
           "description": "Process start time.",
           "title": "Start"
+        },
+        "working_directory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Current directory (agent hook events: the session's cwd).",
+          "title": "Working Directory"
         }
       },
       "required": [
@@ -451,8 +707,22 @@
     },
     "Tool": {
       "additionalProperties": false,
-      "description": "The ``tool`` object: an agent tool call (produced by the M2 hook logger).",
+      "description": "The ``tool`` object: an agent tool call (hook logger) or an MCP ``tools/call`` (mcp-tap).\n\nString values in ``input`` are redacted and truncated (see\n:mod:`agentwatch.redact`).",
       "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tool run time.",
+          "title": "Duration Ms"
+        },
         "input": {
           "anyOf": [
             {
@@ -481,7 +751,21 @@
             }
           ],
           "default": null,
+          "description": "Start of the tool's response or error, redacted.",
           "title": "Response Excerpt"
+        },
+        "use_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Identifier that pairs a tool call with its result.",
+          "title": "Use Id"
         }
       },
       "required": [
@@ -584,6 +868,19 @@
         }
       ],
       "default": null
+    },
+    "message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Free text, e.g. a submitted prompt (redacted, truncated).",
+      "title": "Message"
     },
     "process": {
       "anyOf": [

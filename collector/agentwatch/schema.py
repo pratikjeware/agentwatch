@@ -1,7 +1,7 @@
 """The AgentWatch common event schema, version 1 (README section 7).
 
-Every telemetry source (``eslogger``, Tetragon, and from M2 the Claude Code
-hooks and mcp-tap) is normalised into :class:`AgentWatchEvent`. Field names
+Every telemetry source (``eslogger``, Tetragon, the Claude Code hook logger and
+mcp-tap) is normalised into :class:`AgentWatchEvent`. Field names
 follow the Elastic Common Schema (ECS) where one exists, so that Sigma rules
 convert to OpenSearch, Splunk and Kusto with simple field mappings.
 
@@ -41,6 +41,7 @@ class EventCategory(StrEnum):
     FILE = "file"
     NETWORK = "network"
     AGENT_TOOL = "agent_tool"
+    AGENT_SESSION = "agent_session"
     MCP = "mcp"
 
 
@@ -59,6 +60,20 @@ class HostOS(StrEnum):
 
     MACOS = "macos"
     LINUX = "linux"
+
+
+class Outcome(StrEnum):
+    """Whether the action the event describes succeeded (``event.outcome``, as in ECS)."""
+
+    SUCCESS = "success"
+    FAILURE = "failure"
+
+
+class McpDirection(StrEnum):
+    """Which way an MCP message travelled through mcp-tap (``mcp.direction``)."""
+
+    CLIENT_TO_SERVER = "client_to_server"
+    SERVER_TO_CLIENT = "server_to_client"
 
 
 class FileOperation(StrEnum):
@@ -84,6 +99,14 @@ class EventInfo(_Model):
         description="Verb, e.g. exec, open, write, create, rename, unlink, connect, tool_call."
     )
     source: EventSource
+    outcome: Outcome | None = Field(
+        default=None, description="Result of a tool call or MCP request, when known."
+    )
+    reason: str | None = Field(
+        default=None,
+        description="Why the event happened, e.g. a session start source (startup, resume) "
+        "or a session end reason.",
+    )
 
 
 class Host(_Model):
@@ -127,6 +150,9 @@ class Process(_Model):
     )
     command_line: str | None = None
     start: AwareDatetime | None = Field(default=None, description="Process start time.")
+    working_directory: str | None = Field(
+        default=None, description="Current directory (agent hook events: the session's cwd)."
+    )
     parent: ParentProcess | None = None
     code_signature: CodeSignature | None = None
 
@@ -160,23 +186,75 @@ class Agent(_Model):
     mcp_server: str | None = Field(
         default=None, description="Name of the MCP server the process belongs to, if any."
     )
+    conversation_id: str | None = Field(
+        default=None,
+        description="The agent's own session identifier (Claude Code's session_id), which "
+        "changes on /clear while session_id (the root process instance) does not.",
+    )
+    model: str | None = Field(default=None, description="Model the agent reported at start.")
+    permission_mode: str | None = Field(
+        default=None, description="Agent permission mode, e.g. default, plan, bypassPermissions."
+    )
 
 
 class Tool(_Model):
-    """The ``tool`` object: an agent tool call (produced by the M2 hook logger)."""
+    """The ``tool`` object: an agent tool call (hook logger) or an MCP ``tools/call`` (mcp-tap).
+
+    String values in ``input`` are redacted and truncated (see
+    :mod:`agentwatch.redact`).
+    """
 
     name: NonEmpty
     input: dict[str, Any] | None = None
-    response_excerpt: str | None = None
+    response_excerpt: str | None = Field(
+        default=None, description="Start of the tool's response or error, redacted."
+    )
+    use_id: str | None = Field(
+        default=None, description="Identifier that pairs a tool call with its result."
+    )
+    duration_ms: float | None = Field(default=None, ge=0, description="Tool run time.")
+
+
+class McpServerInfo(_Model):
+    """The ``mcp.server_info`` object: identity the server reports about itself (untrusted)."""
+
+    name: str | None = None
+    version: str | None = None
 
 
 class Mcp(_Model):
-    """The ``mcp`` object: an MCP JSON-RPC message (produced by M2 mcp-tap)."""
+    """The ``mcp`` object: an MCP JSON-RPC message (mcp-tap) or MCP tool call (hook logger)."""
 
     method: NonEmpty
-    server: str | None = None
+    server: str | None = Field(
+        default=None, description="Server name from the agent's config (mcp-tap --name)."
+    )
     tool_name: str | None = None
-    description_hash: str | None = None
+    description_hash: str | None = Field(
+        default=None, description="SHA-256 (hex) of a listed tool's description."
+    )
+    definition_hash: str | None = Field(
+        default=None, description="SHA-256 (hex) of a listed tool's whole canonical definition."
+    )
+    first_description_hash: str | None = Field(
+        default=None, description="description_hash when this server and tool were first seen."
+    )
+    description_changed: bool | None = Field(
+        default=None, description="Description differs from the first one seen (rug pull)."
+    )
+    definition_changed: bool | None = Field(
+        default=None, description="Definition differs from the first one seen."
+    )
+    tool_description: str | None = Field(
+        default=None, description="A listed tool's description, redacted and truncated."
+    )
+    direction: McpDirection | None = None
+    id: str | None = Field(default=None, description="JSON-RPC id, as a string.")
+    protocol_version: str | None = Field(
+        default=None, description="MCP protocol version the client sent or the server chose."
+    )
+    server_info: McpServerInfo | None = None
+    error_code: int | None = Field(default=None, description="JSON-RPC error code.")
 
 
 class AgentWatchEvent(_Model):
@@ -194,6 +272,9 @@ class AgentWatchEvent(_Model):
     agent: Agent | None = None
     tool: Tool | None = None
     mcp: Mcp | None = None
+    message: str | None = Field(
+        default=None, description="Free text, e.g. a submitted prompt (redacted, truncated)."
+    )
 
     def to_json(self) -> str:
         """Serialise to one compact NDJSON line (without the newline).

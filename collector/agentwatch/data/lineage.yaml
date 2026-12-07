@@ -71,6 +71,14 @@ agents:
 # Servers listed in agent MCP config files (--mcp-config) are matched first,
 # by exact command and arguments.
 mcp_servers:
+  - description: >-
+      mcp-tap (`agentwatch tap --name <server> -- <command>`), named by its
+      --name option so the server keeps its configured name behind the tap
+    match:
+      command: agentwatch
+      arg_regex: '^tap$'
+    name_from: option
+    option: --name
   - description: npm package run with npx whose arguments mention mcp or modelcontextprotocol
     match:
       command: npx

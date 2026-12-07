@@ -45,12 +45,58 @@ one is required):
 |---|---|---|
 | `interpreters` | list of regex (full match) | Commands that run the command named by their first non-option argument |
 | `agents` | list of `{name, description, match: [matcher...]}` | Agent roots; `name` is lowercase `[a-z][a-z0-9_]*`, unique; the first signature that matches wins |
-| `mcp_servers` | list of `{description, match: matcher, name_from}` | MCP servers below an agent root; `name_from` is `first_arg` (first non-option argument after the command, version suffix removed) or `command` |
+| `mcp_servers` | list of `{description, match: matcher, name_from, option}` | MCP servers below an agent root; `name_from` is `first_arg` (first non-option argument after the command, version suffix removed), `command`, or `option` (the value of the option named by `option`, such as mcp-tap's `--name`; arguments after `--` are not searched) |
 | `quiet_processes` | list of matchers | Processes whose own events are dropped unless the path is sensitive; descendants are unaffected |
 | `sensitive_paths` | list of globs | `*` matches anything including `/`, `?` one character, a leading `~/` any home directory (`/Users/*`, `/home/*`, `/root`, `/var/root`) |
 
 Built-in agents: `claude_code`, `claude_desktop`, `cursor`, `gemini_cli`,
 `codex`, `aider`, `goose`.
+
+## Agent-native logs (hook logger and mcp-tap)
+
+The hook logger and mcp-tap take settings only from their command-line
+options, which live in the user's own Claude Code settings and MCP config.
+They read no `.env` file and no `AGENTWATCH_*` variable, because they run with
+an arbitrary project as their working directory
+([ADR 0011](decisions/0011-claude-code-hook-logger.md)).
+
+| File | Written by | Option | Contents |
+|---|---|---|---|
+| `~/.agentwatch/hooks.ndjson` | `agentwatch hook claude-code` | `--out` | One event per hook |
+| `~/.agentwatch/hook-errors.ndjson` | `agentwatch hook claude-code` | `--errors` | Failures (warnings and errors) as JSON log lines |
+| `~/.agentwatch/mcp.ndjson` | `agentwatch tap` | `--out` | MCP events from every tapped server |
+| `~/.agentwatch/mcp-tools.sqlite` | `agentwatch tap` | `--state` | Table `tools`: `server`, `tool`, first and last description and definition hashes, first and last seen |
+
+Files are created `0600` in a `0700` directory. Event logs only grow; rotate
+or ship them (M3). To inspect the tool store:
+`sqlite3 ~/.agentwatch/mcp-tools.sqlite 'select server, tool, first_seen from tools'`.
+Deleting a row makes the next listing of that tool its new "first seen".
+
+**Limits.** Every string in `tool.input` is cut to 4,096 characters; response
+excerpts, prompts and tool descriptions to 2,048; JSON values keep at most 128
+entries per object or list and 8 levels of nesting. A hook payload over 64 MiB
+is refused (logged in the error file). mcp-tap parses lines up to 16 MiB;
+longer ones are forwarded but not logged.
+
+**Redaction** (`collector/agentwatch/redact.py`) applies to tool inputs and
+responses, prompts, tool descriptions, server identity and mcp-tap's record of
+the server command line. It runs before truncation and replaces each match with
+`[REDACTED:<kind>]`:
+
+| Kind | Pattern |
+|---|---|
+| `private_key` | A PEM `-----BEGIN ... PRIVATE KEY-----` block, to its END line or the end of the text |
+| `aws_access_key_id` | `AKIA`, `ASIA`, `ABIA` or `ACCA` followed by 16 uppercase letters or digits |
+| `aws_secret_access_key` | 40 base64 characters after `aws_secret_access_key` and `=` or `:` (case-insensitive) |
+| `github_token` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` + 36 or more characters, or `github_pat_` + 22 or more |
+| `anthropic_api_key` | `sk-ant-` + 20 or more characters |
+| `openai_api_key` | `sk-`, `sk-proj-`, `sk-svcacct-` or `sk-admin-` + 20 or more characters |
+| `slack_token` | `xoxa-`, `xoxb-`, `xoxp-`, `xoxo-`, `xoxs-`, `xoxr-` + 10 or more characters |
+
+A token must start the text or follow a character that is not a letter or
+digit, or follow a JSON escape such as `\n`. An AWS secret key without its
+label, or any other unrecognised secret format, is not redacted: treat the logs
+as sensitive.
 
 ## MCP config files
 

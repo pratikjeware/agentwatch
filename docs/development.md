@@ -134,13 +134,50 @@ uv run agentwatch schema validate /tmp/ev.ndjson
 
 Never commit a raw capture: eslogger includes every process's environment.
 
+## Agent-native telemetry (hook logger and mcp-tap)
+
+### Supporting another hook event
+
+`agentwatch.sources.claude_hooks` maps each hook event to a builder in
+`_BUILDERS`. Events without a builder already become generic `agent_session`
+events, so add one only when the event carries fields worth keeping:
+
+1. Check the event's stdin fields in the hooks reference
+   (<https://code.claude.com/docs/en/hooks>) and note the Claude Code version
+   in the module docstring.
+2. Add a builder that returns `_Parts`; take every string through
+   `_excerpt`/`sanitize` so it is redacted and bounded.
+3. Add it to `HOOK_EVENTS` in `agentwatch.hooklog` if it should be registered
+   by default, regenerate `hooks/settings.example.json` with
+   `uv run agentwatch hook settings --placeholder > hooks/settings.example.json`,
+   and add tests in `tests/test_claude_hooks.py`.
+
+### Testing mcp-tap
+
+`tests/fixtures/mcp_echo_server.py` is a standard-library MCP server that
+answers both `server/discover` (2026-07-28) and legacy `initialize`, and whose
+tool description changes with `ECHO_DESCRIPTION` (a simulated rug pull). It is
+safe to run on the host. `McpTracker` is pure, so most behaviour is tested by
+feeding it lines (`tests/test_mcp_tap_source.py`); `tests/test_tap.py` runs the
+real proxy against the echo server and `cat`. Never point tests at a
+third-party MCP server: AGENTS.md A.6 keeps untrusted servers in the lab VM.
+
+### Adding a redaction pattern
+
+Add `(kind, pattern)` to `PATTERNS` in `agentwatch.redact`, starting the
+pattern with `_START`, then add positive and look-alike cases to
+`tests/test_redact.py`. Build secrets in tests from pieces (see
+`tests/m2_helpers.py`) so that gitleaks and `detect-private-key` stay quiet,
+and list the pattern in `docs/configuration.md`.
+
 ## Writing code
 
 - Pure logic in its own module, I/O at the edges (`fileio`, `cli`).
 - One exception type per module (`BacklogError`, `CatalogError`,
   `FileInputError`, `RefreshError`, `SignatureError`, `SourceFormatError`,
-  `CollectError`, `McpConfigError`, `SchemaFileError`); the CLI maps them to
-  exit code 1.
+  `CollectError`, `McpConfigError`, `SchemaFileError`, `HookError`,
+  `EventLogError`, `McpFormatError`, `TapError`, `ToolStoreError`); the CLI
+  maps them to exit code 1, except the hook logger, which exits 0.
 - Google-style docstrings on every public function and class.
 - No `print` for diagnostics: use `logging.getLogger("agentwatch.<module>")`.
 - Tests next to the behaviour they cover, with at least one negative or edge

@@ -187,14 +187,32 @@ class McpNameFrom(StrEnum):
     """The first non-option argument after the command, e.g. the npx package."""
     COMMAND = "command"
     """The command name itself, e.g. ``github-mcp-server``."""
+    OPTION = "option"
+    """The value of the option named by ``option``, e.g. mcp-tap's ``--name``."""
 
 
 class McpSignature(_Model):
-    """How to recognise an MCP server started under an agent."""
+    """How to recognise an MCP server started under an agent.
+
+    Attributes:
+        description: Free text for the docs.
+        match: Which processes are MCP servers.
+        name_from: Where the server's name comes from.
+        option: The option whose value names the server; required when
+            ``name_from`` is ``option`` and not allowed otherwise.
+    """
 
     description: str = ""
     match: Matcher
     name_from: McpNameFrom = McpNameFrom.FIRST_ARG
+    option: str | None = Field(default=None, pattern=r"^--?[A-Za-z0-9][A-Za-z0-9-]*$")
+
+    @model_validator(mode="after")
+    def _option_matches_name_from(self) -> Self:
+        if (self.name_from is McpNameFrom.OPTION) != (self.option is not None):
+            msg = "'option' is required with name_from: option and not allowed otherwise"
+            raise ValueError(msg)
+        return self
 
 
 class Signatures(_Model):
@@ -342,10 +360,34 @@ def mcp_server_name(layer: CommandLayer, signature: McpSignature) -> str | None:
     """
     if signature.name_from is McpNameFrom.COMMAND:
         return layer.name
+    if signature.option is not None:
+        return option_value(layer.args, signature.option)
     operand = layer.first_operand()
     if operand is None:
         return None
     return _strip_version(operand)
+
+
+def option_value(args: tuple[str, ...], option: str) -> str | None:
+    """Return the value of ``option`` in ``args`` (``--name x`` or ``--name=x``).
+
+    Scanning stops at ``--``, after which arguments belong to another command.
+
+    Args:
+        args: A layer's arguments.
+        option: The option, e.g. ``--name``.
+
+    Returns:
+        The first value given, or ``None``.
+    """
+    for index, arg in enumerate(args):
+        if arg == "--":
+            return None
+        if arg == option and index + 1 < len(args):
+            return args[index + 1] or None
+        if arg.startswith(option + "="):
+            return arg[len(option) + 1 :] or None
+    return None
 
 
 def _strip_version(spec: str) -> str:

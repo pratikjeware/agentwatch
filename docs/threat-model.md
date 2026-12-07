@@ -189,9 +189,9 @@ maps to both, using the `:2026` suffix so the list version is never ambiguous.
 ### 6.5 Claude Code hooks
 
 - **Events used by AgentWatch:** `SessionStart`, `UserPromptSubmit`,
-  `PreToolUse`, `PostToolUse` (plus `PostToolUseFailure`, `PermissionRequest`,
-  `PermissionDenied` and `ConfigChange` as candidates for M2). The reference
-  lists about 30 events in total.
+  `PreToolUse`, `PostToolUse`, `PostToolUseFailure` and `SessionEnd` (M2;
+  `PermissionRequest`, `PermissionDenied` and `ConfigChange` remain
+  candidates). The reference (Claude Code 2.1.335) lists 34 events.
 - **Input:** JSON on stdin with common fields `session_id`, `transcript_path`,
   `cwd`, `hook_event_name` and, for most events, `permission_mode`; tool events
   add `tool_name`, `tool_input` and `tool_use_id`, and `PostToolUse` adds the
@@ -229,7 +229,11 @@ servers (AW-MCP-003).
 
 | Threat | Mitigation (milestone) |
 |---|---|
-| Hook logs capture secrets from tool output | Redact AWS keys, tokens and private keys before writing; files `chmod 600` (M2) |
+| Hook logs capture secrets from tool output | Redact AWS keys, GitHub, Anthropic, OpenAI and Slack tokens and private keys before truncation; logs `0600` in a `0700` directory (M2, `agentwatch.redact`) |
+| A cloned repository redirects or silences the hook log | The hook reads no `.env` and no environment settings; paths come only from the user's settings file; a symlink at the log path is refused (M2, ADR 0011) |
+| The hook logger blocks or slows the agent | Registered with `"async": true`; expected failures exit 0; nothing on stdout (M2, ADR 0011) |
+| A malicious MCP server evades rug-pull detection by renaming itself | Rug-pull state is keyed on the configured name, not the self-reported `serverInfo` (M2, ADR 0012) |
+| mcp-tap corrupts or alters MCP traffic | Byte-exact forwarding before parsing; logging failures never stop forwarding (M2, ADR 0012) |
 | Parsers crash or exhaust memory on hostile input (huge eslogger lines, deep JSON) | Every loader is size-bounded (`agentwatch.fileio`, M0); depth and line limits in collectors (M1) |
 | Agent disables AgentWatch by editing its hook config | Detected by AW-DE-001 and AW-DE-003; off-host shipping keeps evidence (M3) |
 | Lab payloads escape the lab | Malicious scenarios run only in the VM or a disposable account, use canary credentials and localhost listeners (M5) |
