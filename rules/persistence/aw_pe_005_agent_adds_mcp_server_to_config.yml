@@ -1,0 +1,49 @@
+---
+title: AI Agent Changes an Agent MCP Configuration
+id: 9b516479-4280-5866-a957-6b2f71eb44e7
+name: AW-PE-005
+status: experimental
+description: >-
+  A process in agent lineage wrote to an MCP configuration file (~/.claude.json, .mcp.json,
+  ~/.cursor/mcp.json, claude_desktop_config.json). Adding a server there makes every future
+  session start it, which turns a one-off injection into persistence. Claude Code rewrites its
+  own ~/.claude.json constantly, so writes to that file by the agent root process itself are
+  excluded; the backlog's comparison with the previous mcpServers set needs a configuration
+  snapshot diff and is not part of this rule (ADR 0019).
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1546'
+  - 'atlas.aml.t0081'
+  - 'atlas.aml.t0010.005'
+  - 'owasp.asi04-2026'
+logsource:
+  product: agentwatch
+  category: file_event
+detection:
+  agent_context:
+    agent.name|exists: true
+  mcp_config:
+    file.operation: [write, create]
+    file.path|endswith:
+      - '/.claude.json'
+      - '/.mcp.json'
+      - '/.cursor/mcp.json'
+      - '/claude_desktop_config.json'
+  mcp_config_moved_in:
+    file.operation: 'rename'
+    file.target_path|endswith:
+      - '/.claude.json'
+      - '/.mcp.json'
+      - '/.cursor/mcp.json'
+      - '/claude_desktop_config.json'
+  agent_root:
+    agent.depth: 0
+  own_state_file:
+    file.path|endswith: '/.claude.json'
+  condition: agent_context and (mcp_config or mcp_config_moved_in) and not (agent_root and own_state_file)
+falsepositives:
+  - 'The user asked the agent to add or configure an MCP server (claude mcp add)'
+level: high
+tuning:
+  - 'Diff the mcpServers object before and after; a new server entry is the signal, other edits are noise.'

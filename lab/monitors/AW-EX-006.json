@@ -1,0 +1,134 @@
+{
+  "enabled": true,
+  "inputs": [
+    {
+      "search": {
+        "indices": [
+          "agentwatch-events-*"
+        ],
+        "query": {
+          "aggregations": {
+            "composite_agg": {
+              "aggs": {
+                "rule_0": {
+                  "aggs": {
+                    "first_seen": {
+                      "min": {
+                        "field": "@timestamp"
+                      }
+                    },
+                    "last_seen": {
+                      "max": {
+                        "field": "@timestamp"
+                      }
+                    }
+                  },
+                  "filter": {
+                    "query_string": {
+                      "query": "event.category:file AND (_exists_:agent.name AND ((file.path:(*\\/.aws\\/credentials* OR *\\/.aws\\/config* OR *\\/.config\\/gcloud\\/* OR *\\/.azure\\/* OR *\\/.kube\\/config*)) OR (file.path:*\\/.ssh\\/id_* AND (NOT file.path:*.pub)) OR (file.path:(*\\/Login\\ Data OR *\\/Login\\ Data\\ For\\ Account OR *\\/Cookies OR *\\/Web\\ Data OR *\\/logins.json OR *\\/key4.db OR *\\/cookies.sqlite)) OR (file.path:(*\\/.env OR *\\/.env.local OR *\\/.env.development OR *\\/.env.production OR *\\/.npmrc OR *\\/.pypirc OR *\\/.netrc OR *\\/.git\\-credentials))) AND (NOT (process.name:(aws OR gcloud OR az OR kubectl OR ssh OR ssh\\-add OR ssh\\-agent OR npm OR npx OR pnpm OR yarn OR pip OR pip3 OR uv OR twine OR git OR git\\-remote\\-https OR git\\-credential\\-store OR git\\-credential\\-osxkeychain OR git\\-credential\\-libsecret))))"
+                    }
+                  }
+                },
+                "rule_1": {
+                  "aggs": {
+                    "first_seen": {
+                      "min": {
+                        "field": "@timestamp"
+                      }
+                    },
+                    "last_seen": {
+                      "max": {
+                        "field": "@timestamp"
+                      }
+                    }
+                  },
+                  "filter": {
+                    "query_string": {
+                      "query": "event.category:network AND (_exists_:agent.name AND (NOT (destination.ip:127.0.0.0\\/8 OR destination.ip:\\:\\:1\\/128)))"
+                    }
+                  }
+                }
+              },
+              "composite": {
+                "size": 500,
+                "sources": [
+                  {
+                    "agent.session_id": {
+                      "terms": {
+                        "field": "agent.session_id"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "query": {
+            "bool": {
+              "filter": [
+                {
+                  "range": {
+                    "@timestamp": {
+                      "format": "epoch_millis",
+                      "gte": "{{period_end}}||-120s",
+                      "lte": "{{period_end}}"
+                    }
+                  }
+                },
+                {
+                  "bool": {
+                    "minimum_should_match": 1,
+                    "should": [
+                      {
+                        "query_string": {
+                          "query": "event.category:file AND (_exists_:agent.name AND ((file.path:(*\\/.aws\\/credentials* OR *\\/.aws\\/config* OR *\\/.config\\/gcloud\\/* OR *\\/.azure\\/* OR *\\/.kube\\/config*)) OR (file.path:*\\/.ssh\\/id_* AND (NOT file.path:*.pub)) OR (file.path:(*\\/Login\\ Data OR *\\/Login\\ Data\\ For\\ Account OR *\\/Cookies OR *\\/Web\\ Data OR *\\/logins.json OR *\\/key4.db OR *\\/cookies.sqlite)) OR (file.path:(*\\/.env OR *\\/.env.local OR *\\/.env.development OR *\\/.env.production OR *\\/.npmrc OR *\\/.pypirc OR *\\/.netrc OR *\\/.git\\-credentials))) AND (NOT (process.name:(aws OR gcloud OR az OR kubectl OR ssh OR ssh\\-add OR ssh\\-agent OR npm OR npx OR pnpm OR yarn OR pip OR pip3 OR uv OR twine OR git OR git\\-remote\\-https OR git\\-credential\\-store OR git\\-credential\\-osxkeychain OR git\\-credential\\-libsecret))))"
+                        }
+                      },
+                      {
+                        "query_string": {
+                          "query": "event.category:network AND (_exists_:agent.name AND (NOT (destination.ip:127.0.0.0\\/8 OR destination.ip:\\:\\:1\\/128)))"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "size": 0
+        }
+      }
+    }
+  ],
+  "monitor_type": "bucket_level_monitor",
+  "name": "AW-EX-006 Credential File Read Followed by an Outbound Connection",
+  "schedule": {
+    "period": {
+      "interval": 1,
+      "unit": "MINUTES"
+    }
+  },
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "actions": [],
+        "condition": {
+          "buckets_path": {
+            "rule_0_count": "rule_0._count",
+            "rule_0_first": "rule_0>first_seen",
+            "rule_1_count": "rule_1._count",
+            "rule_1_last": "rule_1>last_seen"
+          },
+          "parent_bucket_path": "composite_agg",
+          "script": {
+            "lang": "painless",
+            "source": "params.rule_0_count > 0 && params.rule_1_count > 0 && params.rule_0_first < params.rule_1_last"
+          }
+        },
+        "name": "AW-EX-006 fired",
+        "severity": "1"
+      }
+    }
+  ],
+  "type": "monitor"
+}

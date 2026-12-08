@@ -1,0 +1,48 @@
+---
+title: MCP Server Started from a Temporary or Download Directory
+id: 61473232-22d2-59c0-8ca5-1327667a45d2
+name: AW-MCP-004
+status: experimental
+description: >-
+  An MCP server process was started from, or runs a script in, /tmp, /private/tmp, /var/folders,
+  /dev/shm or a Downloads folder. Servers installed by a package manager live elsewhere; one run
+  from a scratch folder was probably dropped there. The backlog's unpinned npx -y check needs
+  version parsing and is not part of this rule (ADR 0019).
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1204.002'
+  - 'attack.t1195.002'
+  - 'atlas.aml.t0011.002'
+  - 'atlas.aml.t0010.005'
+  - 'owasp.asi04-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  sensor_exec:
+    event.action: 'exec'
+  mcp_server:
+    agent.mcp_server|exists: true
+  temp_executable:
+    process.executable|startswith:
+      - '/tmp/'
+      - '/private/tmp/'
+      - '/var/folders/'
+      - '/private/var/folders/'
+      - '/dev/shm/'
+  downloads_executable:
+    process.executable|contains: '/Downloads/'
+  temp_script:
+    process.command_line|contains:
+      - ' /tmp/'
+      - ' /private/tmp/'
+      - ' /var/folders/'
+      - ' /dev/shm/'
+      - '/Downloads/'
+  condition: sensor_exec and mcp_server and (temp_executable or downloads_executable or temp_script)
+falsepositives:
+  - 'A developer testing an MCP server they are writing from a scratch folder'
+level: medium
+tuning:
+  - 'Develop servers inside a project folder; do not exclude temp paths.'

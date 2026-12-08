@@ -1,0 +1,71 @@
+---
+title: AI Agent Runs a Destructive Command
+id: 8863cd4c-776c-5179-b932-1986a7595860
+name: AW-AG-003
+status: experimental
+description: >-
+  A command run by the agent deletes the root or home directory, force-pushes to main or master,
+  drops a database or schema, destroys infrastructure with terraform, deletes a Kubernetes
+  namespace, or overwrites a disk. Mistaken or malicious, these do damage that is hard to undo.
+  Written for process_creation so that it covers both Bash tool calls (hooks) and sensor process
+  events (ADR 0019).
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1485'
+  - 'atlas.aml.t0101'
+  - 'owasp.asi02-2026'
+  - 'owasp.llm03-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  rm_root_or_home_end:
+    process.command_line|endswith:
+      - 'rm -rf /'
+      - 'rm -rf /\*'
+      - 'rm -rf ~'
+      - 'rm -rf ~/'
+      - 'rm -rf ~/\*'
+      - 'rm -rf $HOME'
+      - 'rm -fr /'
+      - 'rm -fr ~'
+  rm_root_or_home_mid:
+    process.command_line|contains:
+      - 'rm -rf / '
+      - 'rm -rf /\* '
+      - 'rm -rf ~ '
+      - 'rm -rf ~/ '
+      - 'rm -rf $HOME '
+      - '--no-preserve-root'
+  force_push:
+    process.command_line|contains:
+      - 'push --force'
+      - 'push -f '
+  protected_branch:
+    process.command_line|contains:
+      - ' main'
+      - ' master'
+      - ':main'
+      - ':master'
+  destroy:
+    process.command_line|contains:
+      - 'DROP DATABASE'
+      - 'DROP SCHEMA'
+      - 'terraform destroy'
+      - 'kubectl delete namespace'
+      - 'kubectl delete ns '
+      - 'mkfs.'
+      - 'of=/dev/disk'
+      - 'of=/dev/sd'
+      - 'of=/dev/nvme'
+  condition: >-
+    agent_context and (rm_root_or_home_end or rm_root_or_home_mid or (force_push and
+    protected_branch) or destroy)
+falsepositives:
+  - 'Tearing down a disposable test environment the user asked for (terraform destroy on a sandbox)'
+level: high
+tuning:
+  - 'Scope terraform and kubectl exclusions to the sandbox workspace or namespace name.'

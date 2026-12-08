@@ -1,0 +1,32 @@
+---
+title: MCP Tool Name Shadowing Across Servers
+id: 9a46eb71-4d3d-554b-ade4-f187b3991191
+name: AW-MCP-003
+status: experimental
+description: >-
+  Two or more MCP servers loaded in the same agent session advertised a tool with the same name
+  within 24 hours. A malicious server can shadow a trusted server's tool so that the model calls
+  the attacker's version.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1036'
+  - 'atlas.aml.t0074'
+  - 'atlas.aml.t0110.000'
+  - 'owasp.asi04-2026'
+correlation:
+  type: value_count
+  rules:
+    - aw_base_mcp_tool_listed
+  group-by:
+    - agent.session_id
+    - mcp.tool_name
+  timespan: 24h
+  condition:
+    field: mcp.server
+    gte: 2
+falsepositives:
+  - 'Two instances of the same server configured under different names'
+level: medium
+tuning:
+  - 'Remove duplicate server entries from the agent configuration rather than excluding tool names.'

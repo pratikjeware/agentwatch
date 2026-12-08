@@ -107,6 +107,10 @@ class Rule(BaseModel):
         attack: MITRE ATT&CK technique identifiers.
         atlas: MITRE ATLAS technique identifiers.
         owasp: OWASP LLM / Agentic identifiers.
+        deferred: Why the rule is not implemented yet, for a rule that waits
+            on telemetry or a later milestone; ``None`` once it is planned for
+            the current one. ``agentwatch rules validate`` requires every
+            entry without it to have a rule or analytic.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -122,6 +126,7 @@ class Rule(BaseModel):
     attack: Annotated[tuple[str, ...], Field(min_length=1)]
     atlas: Annotated[tuple[str, ...], Field(min_length=1)]
     owasp: tuple[str, ...] = ()
+    deferred: Text | None = None
 
 
 class BacklogFile(BaseModel):

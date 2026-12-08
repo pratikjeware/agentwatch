@@ -57,7 +57,12 @@ Or run everything pre-commit knows about with
 | `tests/e2e/` | End-to-end tests against a running lab (not collected by default) |
 | `Makefile` | `make lab-*` targets |
 | `examples/` | Small synthetic sensor captures used by the docs and tests |
-| `scripts/` | Repository automation (`file_backlog_issues.sh`) |
+| `rules/` | M4 Sigma rules, one directory per backlog category plus `correlation/` |
+| `tests/logs/` | Positive and negative NDJSON test logs per rule |
+| `collector/agentwatch/detection/` | pySigma pipelines, rule checks, SQLite engine, monitors, analytics, rule docs |
+| `lab/monitors/` | Generated OpenSearch Alerting monitors (do not edit by hand) |
+| `docs/rules/` | Generated rule reference pages (do not edit by hand) |
+| `scripts/` | Repository automation (`file_backlog_issues.sh`, `convert_all.sh`) |
 | `tests/` | pytest suite |
 | `docs/` | MkDocs site, ADRs, milestone reports |
 
@@ -96,6 +101,53 @@ release file. If the refresh reports a revoked or deprecated technique, update
 the backlog to the replacement it names, write down the change in the PR, and
 re-run. Bump the OWASP `as_of` dates in `mappings/owasp.yaml` whenever you
 re-check the OWASP pages.
+
+## Detection rules
+
+### Adding a rule
+
+1. The rule must exist in `backlog/rules.yaml` (see above); its identifier is
+   the rule's Sigma `name`.
+2. Write `rules/<category>/<id>_<what>.yml` (lower case, `-` as `_`, for
+   example `aw_pe_006_...yml`) with `logsource.product: agentwatch` and one of
+   the categories `process_creation`, `file_event`, `network_connection`,
+   `agent_tool`, `mcp`. Give it a new UUID (any `uuid4`), `status`,
+   `description`, `author`, `date`, `falsepositives`, the backlog's `level`,
+   and exactly the backlog's identifiers as tags (`attack.t1546`,
+   `atlas.aml.t0081`, `owasp.asi02-2026`). Put tuning advice in a `tuning`
+   list. Use only the modifiers `contains`, `startswith`, `endswith`, `all`,
+   `exists` and `cidr`, and escape a literal `*` as `\*`
+   ([ADR 0017](decisions/0017-sigma-toolchain-and-pipeline.md)).
+3. Add at least one `tests/logs/<id>/positive_<what>.ndjson` that must alert
+   and one `negative_<what>.ndjson` that must not: the closest benign
+   activity, such as the same file read by a non-agent process. Every line
+   must be a valid event (`uv run agentwatch schema validate FILE`). Never put
+   real secrets or key-like strings in a log: gitleaks scans them.
+4. Run `uv run agentwatch rules validate`, `uv run agentwatch rules test` and
+   `uv run sigma check --fail-on-issues -c .sigma-validation.yml rules/`.
+5. Run `uv run agentwatch rules docs` (and `uv run agentwatch rules monitors`
+   for a correlation) and commit the generated files.
+6. `bash scripts/convert_all.sh` must still convert without errors.
+
+### Adding a correlation
+
+Write the base rules as `aw_base_<words>` with `level: informational`, in
+the same directory as the correlation (`rules/correlation/sequence/` for
+`temporal`/`temporal_ordered`, `rules/correlation/threshold/` for
+`event_count`/`value_count`), and give the correlation `generate: false`
+and a `group-by`. Base rules need their own positive and negative logs.
+`agentwatch rules monitors` must be able to express the correlation
+([ADR 0019](decisions/0019-correlations-monitors-and-rule-scope.md)); then
+run the lab end-to-end test (below), which checks that the monitor and every
+Lucene query agree with the test logs in OpenSearch.
+
+### Adding a scheduled analytic
+
+Add a `FirstSeenSpec` to `ANALYTICS` in `agentwatch/detection/analytics.py`
+with the backlog identifier as `rule`, set the backlog `kind` to
+`scheduled`, and add test logs as for a rule; the harness runs each log with
+the detection window ending at its newest event
+([ADR 0020](decisions/0020-scheduled-first-seen-analytics.md)).
 
 ## The collector
 
@@ -214,6 +266,12 @@ They check that Vector ships a log, that replay and Vector store each event
 once, that bad lines reach the dead-letter index, that the strict mapping
 rejects unknown fields, that the writer cannot read, that demo credentials are
 refused, and that the dashboard is installed.
+
+`tests/e2e/test_monitors_e2e.py` (M4) indexes every rule test log into an
+index of its own, then checks that each single-event rule's OpenSearch Lucene
+query and each correlation's monitor (executed as a dry run) alert on the
+positive logs and stay silent on the negative ones. It needs only
+`make lab-up`; it takes about three minutes.
 
 ### Adding a schema field
 

@@ -1,0 +1,19 @@
+---
+# `sigma check` configuration (CI runs `sigma check --fail-on-issues -c .sigma-validation.yml rules/`).
+# Every exception below is explained in docs/decisions/0018-rule-test-harness-and-metadata.md.
+validators:
+  - all
+  # attacktag and d3_fendtag download MITRE data from upstream master branches at check time
+  # (unpinned, and unavailable offline). `agentwatch rules validate` checks every ATT&CK tag
+  # against the pinned catalogue in mappings/ instead, which is stricter (ADR 0004).
+  - -attacktag
+  - -d3_fendtag
+  # namespace_tag has a fixed namespace list without atlas or owasp; `agentwatch rules validate`
+  # checks those tags against the catalogue and the backlog.
+  - -namespace_tag
+exclusions:
+  # AW-DE-002 matches the literal permission rules Bash(*) and "*": the asterisks are escaped
+  # on purpose so that they are not Sigma wildcards.
+  edffff2b-c6d7-59bb-a3a4-a2a00ab05844: escaped_wildcard
+  # AW-AG-003 matches the literal arguments rm -rf /* and rm -rf ~/*.
+  8863cd4c-776c-5179-b932-1986a7595860: escaped_wildcard

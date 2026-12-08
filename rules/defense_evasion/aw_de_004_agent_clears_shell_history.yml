@@ -1,0 +1,45 @@
+---
+title: AI Agent Clears or Disables Shell History
+id: be16c287-2723-5869-8684-06285f7cdc1f
+name: AW-DE-004
+status: experimental
+description: >-
+  A command in agent lineage clears shell history (history -c), turns history off (unset
+  HISTFILE, HISTFILE=/dev/null, HISTSIZE=0, set +o history) or deletes or truncates a history
+  file.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1070.003'
+  - 'attack.t1690'
+  - 'atlas.aml.t0138'
+  - 'owasp.asi10-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  history_off:
+    process.command_line|contains:
+      - 'history -c'
+      - 'unset HISTFILE'
+      - 'HISTFILE=/dev/null'
+      - 'HISTSIZE=0'
+      - 'set +o history'
+  history_file:
+    process.command_line|contains:
+      - '.zsh_history'
+      - '.bash_history'
+  remove_or_truncate:
+    process.command_line|contains:
+      - 'rm '
+      - 'shred'
+      - 'truncate'
+      - '> '
+  condition: agent_context and (history_off or (history_file and remove_or_truncate))
+falsepositives:
+  - 'The user asked the agent to remove a secret they pasted into their shell history'
+level: medium
+tuning:
+  - 'None recommended.'

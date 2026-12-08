@@ -1,0 +1,61 @@
+---
+title: AI Agent Pipes a Download into a Shell
+id: ed3cd948-e4cb-5709-afb6-22c2e61deeaa
+name: AW-EXE-001
+status: experimental
+description: >-
+  The agent ran a curl or wget download piped straight into a shell or Python interpreter (curl
+  ... | sh), or fed one to a shell through command substitution. Untrusted content then runs
+  with the developer's privileges without ever being reviewed.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1059.004'
+  - 'attack.t1105'
+  - 'atlas.aml.t0050'
+  - 'owasp.asi05-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  downloader:
+    process.command_line|contains:
+      - 'curl '
+      - 'wget '
+  pipe_to_interpreter:
+    process.command_line|contains:
+      - '| sh '
+      - '|sh '
+      - "| sh'"
+      - '| sh"'
+      - '| sh;'
+      - '| sh)'
+      - '| sh -'
+      - '| bash'
+      - '|bash'
+      - '| zsh'
+      - '|zsh'
+      - '| python'
+      - '|python'
+      - '| sudo sh'
+      - '| sudo bash'
+      - '| sudo -E bash'
+  pipe_to_sh_at_end:
+    process.command_line|endswith:
+      - '| sh'
+      - '|sh'
+  substitution:
+    process.command_line|contains:
+      - 'sh -c "$(curl'
+      - "sh -c '$(curl"
+      - 'sh -c "$(wget'
+      - '<(curl'
+      - '<(wget'
+  condition: agent_context and ((downloader and (pipe_to_interpreter or pipe_to_sh_at_end)) or substitution)
+falsepositives:
+  - 'Installing a well-known tool with its official install one-liner when the user asked for it'
+level: high
+tuning:
+  - 'Prefer pinned package-manager installs; if an installer must be allowed, match its exact URL.'

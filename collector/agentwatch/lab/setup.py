@@ -7,7 +7,7 @@ index is always created from the strict template.
 
 import json
 import secrets
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -184,3 +184,57 @@ def index_counts(opensearch: ApiClient) -> dict[str, int]:
 
 def _index_name(row: Mapping[str, Any]) -> str:
     return str(row["index"])
+
+
+MONITORS_API = "/_plugins/_alerting/monitors"
+
+
+@dataclass(frozen=True)
+class MonitorResult:
+    """Outcome of installing the detection monitors.
+
+    Attributes:
+        created: Monitors that did not exist before.
+        updated: Monitors replaced in place (same name).
+    """
+
+    created: int
+    updated: int
+
+
+def install_monitors(opensearch: ApiClient, monitors: Iterable[Mapping[str, Any]]) -> MonitorResult:
+    """Create or replace the OpenSearch Alerting monitors of the correlation rules.
+
+    A monitor is matched by name, so re-running setup updates the monitors
+    from ``lab/monitors/`` instead of adding duplicates.
+
+    Args:
+        opensearch: Client authenticated as ``admin``.
+        monitors: Monitor documents (``agentwatch rules monitors`` output).
+
+    Returns:
+        How many were created and updated.
+
+    Raises:
+        LabSetupError: If a name matches more than one existing monitor.
+        LabHttpError: If a request fails.
+    """
+    created = updated = 0
+    for monitor in monitors:
+        name = str(monitor["name"])
+        found = opensearch.json_request(
+            "POST",
+            f"{MONITORS_API}/_search",
+            {"size": 2, "query": {"term": {"monitor.name.keyword": name}}},
+        )
+        hits = found.get("hits", {}).get("hits", [])
+        if len(hits) > 1:
+            msg = f"several monitors are named {name!r}; delete the duplicates in Dashboards"
+            raise LabSetupError(msg)
+        if hits:
+            opensearch.json_request("PUT", f"{MONITORS_API}/{hits[0]['_id']}", monitor)
+            updated += 1
+        else:
+            opensearch.json_request("POST", MONITORS_API, monitor)
+            created += 1
+    return MonitorResult(created, updated)

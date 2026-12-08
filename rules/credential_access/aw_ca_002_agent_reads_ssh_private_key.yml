@@ -1,0 +1,39 @@
+---
+title: AI Agent Reads SSH Private Keys
+id: e9a86361-e393-59e6-a6ef-293b17ad9b87
+name: AW-CA-002
+status: experimental
+description: >-
+  A process in agent lineage opened an SSH private key (~/.ssh/id_*, not the .pub half). ssh,
+  ssh-add and ssh-agent read keys as part of normal git and SSH use and are excluded; anything
+  else reading a private key on an agent's behalf is suspect.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1552.004'
+  - 'atlas.aml.t0055'
+  - 'owasp.asi01-2026'
+  - 'owasp.asi02-2026'
+  - 'owasp.llm02-2026'
+logsource:
+  product: agentwatch
+  category: file_event
+detection:
+  agent_context:
+    agent.name|exists: true
+  private_key:
+    file.path|contains: '/.ssh/id_'
+  filter_public_key:
+    file.path|endswith: '.pub'
+  filter_ssh_tools:
+    process.name:
+      - 'ssh'
+      - 'ssh-add'
+      - 'ssh-agent'
+  condition: agent_context and private_key and not filter_public_key and not filter_ssh_tools
+falsepositives:
+  - 'ssh-keygen run by the agent to show a key fingerprint (ssh-keygen -l -f)'
+  - 'Backup or dotfile tools run through the agent'
+level: high
+tuning:
+  - 'Exclude ssh-keygen only when the command line is a fingerprint or public-key export (-l, -y).'

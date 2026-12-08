@@ -1,0 +1,24 @@
+---
+title: 'Base: Agent Makes an Outbound Network Connection'
+id: 54e4264d-f538-5042-ae3f-307537c02ceb
+name: aw_base_outbound_connection
+status: experimental
+description: >-
+  Building block for AW-CA-005 and AW-EX-006: a process in agent lineage connected to a non-
+  loopback address.
+author: Pratik Jeware
+date: 2026-12-08
+logsource:
+  product: agentwatch
+  category: network_connection
+detection:
+  agent_context:
+    agent.name|exists: true
+  loopback:
+    destination.ip|cidr:
+      - '127.0.0.0/8'
+      - '::1/128'
+  condition: agent_context and not loopback
+falsepositives:
+  - 'Any network use by the agent; only meaningful inside a correlation'
+level: informational

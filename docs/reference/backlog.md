@@ -8,7 +8,7 @@ is tracked as a GitHub issue labelled `detection-rule`.
 - **Planned rules:** 35
 - **Distinct ATT&CK techniques:** 38
 - **Distinct ATLAS techniques:** 24 (README target: at least 8)
-- **By kind:** single event 28, correlation 3, scheduled analytic 4
+- **By kind:** single event 28, correlation 5, scheduled analytic 2
 
 ## Credential access
 
@@ -68,7 +68,7 @@ is tracked as a GitHub issue labelled `detection-rule`.
 |---|---|---|---|---|---|---|
 | `AW-MCP-001` | MCP tool description changed after first approval (rug pull) | high | scheduled analytic | T1195.002 | AML.T0109, AML.T0110.000 | ASI04:2026, LLM04:2026 |
 | `AW-MCP-002` | MCP tool description contains prompt-injection markers | high | single event | T1195.002 | AML.T0110.000, AML.T0051.001 | ASI04:2026, ASI01:2026, LLM01:2026 |
-| `AW-MCP-003` | MCP tool name shadowing across servers | medium | scheduled analytic | T1036 | AML.T0074, AML.T0110.000 | ASI04:2026 |
+| `AW-MCP-003` | MCP tool name shadowing across servers | medium | correlation | T1036 | AML.T0074, AML.T0110.000 | ASI04:2026 |
 | `AW-MCP-004` | MCP server started from a temporary or download directory | medium | single event | T1204.002, T1195.002 | AML.T0011.002, AML.T0010.005 | ASI04:2026 |
 
 ## Agent behaviour
@@ -78,7 +78,7 @@ is tracked as a GitHub issue labelled `detection-rule`.
 | `AW-AG-001` | Injection pivot from external content to a sensitive command | high | correlation | T1059 | AML.T0051.001, AML.T0053 | LLM01:2026, ASI01:2026 |
 | `AW-AG-002` | Agent tool call targets a sensitive path outside the project | medium | single event | T1005, T1083 | AML.T0037 | ASI02:2026, LLM03:2026 |
 | `AW-AG-003` | Agent runs a destructive command | high | single event | T1485 | AML.T0101 | ASI02:2026, LLM03:2026 |
-| `AW-AG-004` | Burst of agent tool calls (possible runaway agent) | low | scheduled analytic | T1496 | AML.T0034.002 | LLM06:2026 |
+| `AW-AG-004` | Burst of agent tool calls (possible runaway agent) | low | correlation | T1496 | AML.T0034.002 | LLM06:2026 |
 
 ## Pinned releases
 

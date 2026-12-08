@@ -1,0 +1,41 @@
+---
+title: osascript Executed in Agent Lineage
+id: dce6238d-933a-5acf-bf42-9b084c281b26
+name: AW-EXE-003
+status: experimental
+description: >-
+  osascript ran in the lineage of an AI agent. AppleScript can drive other applications, read
+  the clipboard and, most dangerously, show a convincing password dialog (display dialog ...
+  with hidden answer) to phish the developer's login password.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1059.002'
+  - 'attack.t1056.002'
+  - 'atlas.aml.t0050'
+  - 'owasp.asi05-2026'
+  - 'owasp.asi09-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  osascript_binary:
+    process.name: 'osascript'
+  osascript_command:
+    process.command_line|startswith:
+      - 'osascript '
+      - '/usr/bin/osascript '
+  notification_only:
+    process.command_line|contains: 'display notification'
+  dialog:
+    process.command_line|contains: 'dialog'
+  condition: agent_context and (osascript_binary or osascript_command) and not (notification_only and not dialog)
+falsepositives:
+  - >-
+    Hook scripts or tools that show desktop notifications through osascript (excluded unless they
+    also show a dialog)
+level: high
+tuning:
+  - 'Treat a hit whose script contains both display dialog and password as critical.'

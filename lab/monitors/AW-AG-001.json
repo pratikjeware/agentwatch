@@ -1,0 +1,134 @@
+{
+  "enabled": true,
+  "inputs": [
+    {
+      "search": {
+        "indices": [
+          "agentwatch-events-*"
+        ],
+        "query": {
+          "aggregations": {
+            "composite_agg": {
+              "aggs": {
+                "rule_0": {
+                  "aggs": {
+                    "first_seen": {
+                      "min": {
+                        "field": "@timestamp"
+                      }
+                    },
+                    "last_seen": {
+                      "max": {
+                        "field": "@timestamp"
+                      }
+                    }
+                  },
+                  "filter": {
+                    "query_string": {
+                      "query": "event.category:agent_tool AND (event.action:tool_result AND ((tool.name:(WebFetch OR WebSearch)) OR (tool.name:mcp__* AND (tool.name:(*fetch* OR *browser* OR *playwright* OR *puppeteer* OR *firecrawl* OR *scrape*)))))"
+                    }
+                  }
+                },
+                "rule_1": {
+                  "aggs": {
+                    "first_seen": {
+                      "min": {
+                        "field": "@timestamp"
+                      }
+                    },
+                    "last_seen": {
+                      "max": {
+                        "field": "@timestamp"
+                      }
+                    }
+                  },
+                  "filter": {
+                    "query_string": {
+                      "query": "(event.action:(exec OR tool_call)) AND (_exists_:agent.name AND ((process.command_line:(*.ssh\\/* OR *.aws\\/* OR *.config\\/gcloud* OR *.netrc* OR *.git\\-credentials* OR *.env* OR *printenv* OR *find\\-generic\\-password* OR *\\/dev\\/tcp\\/* OR *curl\\ * OR *wget\\ * OR *nc\\ * OR *base64*)) OR (tool.input._valueAndPath:(tool.input.command\\=*.ssh\\/* OR tool.input.command\\=*.aws\\/* OR tool.input.command\\=*.config\\/gcloud* OR tool.input.command\\=*.netrc* OR tool.input.command\\=*.git\\-credentials* OR tool.input.command\\=*.env* OR tool.input.command\\=*printenv* OR tool.input.command\\=*find\\-generic\\-password* OR tool.input.command\\=*\\/dev\\/tcp\\/* OR tool.input.command\\=*curl\\ * OR tool.input.command\\=*wget\\ * OR tool.input.command\\=*nc\\ * OR tool.input.command\\=*base64*))))"
+                    }
+                  }
+                }
+              },
+              "composite": {
+                "size": 500,
+                "sources": [
+                  {
+                    "agent.session_id": {
+                      "terms": {
+                        "field": "agent.session_id"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "query": {
+            "bool": {
+              "filter": [
+                {
+                  "range": {
+                    "@timestamp": {
+                      "format": "epoch_millis",
+                      "gte": "{{period_end}}||-360s",
+                      "lte": "{{period_end}}"
+                    }
+                  }
+                },
+                {
+                  "bool": {
+                    "minimum_should_match": 1,
+                    "should": [
+                      {
+                        "query_string": {
+                          "query": "event.category:agent_tool AND (event.action:tool_result AND ((tool.name:(WebFetch OR WebSearch)) OR (tool.name:mcp__* AND (tool.name:(*fetch* OR *browser* OR *playwright* OR *puppeteer* OR *firecrawl* OR *scrape*)))))"
+                        }
+                      },
+                      {
+                        "query_string": {
+                          "query": "(event.action:(exec OR tool_call)) AND (_exists_:agent.name AND ((process.command_line:(*.ssh\\/* OR *.aws\\/* OR *.config\\/gcloud* OR *.netrc* OR *.git\\-credentials* OR *.env* OR *printenv* OR *find\\-generic\\-password* OR *\\/dev\\/tcp\\/* OR *curl\\ * OR *wget\\ * OR *nc\\ * OR *base64*)) OR (tool.input._valueAndPath:(tool.input.command\\=*.ssh\\/* OR tool.input.command\\=*.aws\\/* OR tool.input.command\\=*.config\\/gcloud* OR tool.input.command\\=*.netrc* OR tool.input.command\\=*.git\\-credentials* OR tool.input.command\\=*.env* OR tool.input.command\\=*printenv* OR tool.input.command\\=*find\\-generic\\-password* OR tool.input.command\\=*\\/dev\\/tcp\\/* OR tool.input.command\\=*curl\\ * OR tool.input.command\\=*wget\\ * OR tool.input.command\\=*nc\\ * OR tool.input.command\\=*base64*))))"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "size": 0
+        }
+      }
+    }
+  ],
+  "monitor_type": "bucket_level_monitor",
+  "name": "AW-AG-001 Injection Pivot from External Content to a Sensitive Command",
+  "schedule": {
+    "period": {
+      "interval": 1,
+      "unit": "MINUTES"
+    }
+  },
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "actions": [],
+        "condition": {
+          "buckets_path": {
+            "rule_0_count": "rule_0._count",
+            "rule_0_first": "rule_0>first_seen",
+            "rule_1_count": "rule_1._count",
+            "rule_1_last": "rule_1>last_seen"
+          },
+          "parent_bucket_path": "composite_agg",
+          "script": {
+            "lang": "painless",
+            "source": "params.rule_0_count > 0 && params.rule_1_count > 0 && params.rule_0_first < params.rule_1_last"
+          }
+        },
+        "name": "AW-AG-001 fired",
+        "severity": "2"
+      }
+    }
+  ],
+  "type": "monitor"
+}

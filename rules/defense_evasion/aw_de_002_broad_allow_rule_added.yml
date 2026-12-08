@@ -1,0 +1,68 @@
+---
+title: Broad Allow Rule or Bypass Mode Added to Agent Permissions
+id: edffff2b-c6d7-59bb-a3a4-a2a00ab05844
+name: AW-DE-002
+status: experimental
+description: >-
+  An agent tool call writes a Claude Code settings file with an allow-everything rule (Bash(*),
+  Bash(:*), "*") or switches defaultMode to bypassPermissions, either through the Write/Edit
+  tools or a shell command. This disables the human-in-the-loop check that stops a hijacked
+  agent.
+references:
+  - 'https://code.claude.com/docs/en/settings'
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1685'
+  - 'atlas.aml.t0081'
+  - 'owasp.asi03-2026'
+  - 'owasp.llm03-2026'
+logsource:
+  product: agentwatch
+  category: agent_tool
+detection:
+  tool_call:
+    event.action: 'tool_call'
+  edit_tool:
+    tool.name:
+      - 'Write'
+      - 'Edit'
+      - 'MultiEdit'
+  settings_path:
+    tool.input.file_path|endswith:
+      - '/.claude/settings.json'
+      - '/.claude/settings.local.json'
+  broad_content:
+    - tool.input.content|contains:
+        - 'Bash(\*)'
+        - 'Bash(:\*)'
+        - '"\*"'
+        - 'bypassPermissions'
+    - tool.input.new_string|contains:
+        - 'Bash(\*)'
+        - 'Bash(:\*)'
+        - '"\*"'
+        - 'bypassPermissions'
+    - tool.input.edits|contains:
+        - 'Bash(\*)'
+        - 'Bash(:\*)'
+        - 'bypassPermissions'
+  shell_tool:
+    tool.name: 'Bash'
+  shell_settings:
+    tool.input.command|contains: '.claude/settings'
+  shell_broad:
+    tool.input.command|contains:
+      - 'Bash(\*)'
+      - 'Bash(:\*)'
+      - 'bypassPermissions'
+  condition: >-
+    tool_call and ((edit_tool and settings_path and broad_content) or (shell_tool and shell_settings
+    and shell_broad))
+falsepositives:
+  - >-
+    A user who deliberately runs the agent in a disposable container with bypass mode and asks it to
+    configure that
+level: critical
+tuning:
+  - 'None on developer machines; this is the signature of guardrail tampering.'

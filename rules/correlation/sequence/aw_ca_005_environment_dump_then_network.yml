@@ -1,0 +1,31 @@
+---
+title: AI Agent Dumps Its Environment Then Connects Out
+id: 1dd425bb-21d0-5d6e-9bf2-65786a7a5444
+name: AW-CA-005
+status: experimental
+description: >-
+  Within 60 seconds of dumping its environment (env, printenv, /proc/<pid>/environ), a process
+  in the same agent session made an outbound network connection. Environment variables hold API
+  keys; the pair is the env-var variant of credential exfiltration.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1552'
+  - 'atlas.aml.t0055'
+  - 'owasp.asi02-2026'
+  - 'owasp.llm02-2026'
+correlation:
+  type: temporal_ordered
+  rules:
+    - aw_base_environment_dump
+    - aw_base_outbound_connection
+  group-by:
+    - agent.session_id
+  timespan: 60s
+falsepositives:
+  - 'The agent prints the environment while debugging and then runs a networked build or test'
+level: medium
+tuning:
+  - >-
+    Needs network telemetry (Tetragon on Linux); on macOS eslogger has no network events, so the
+    rule cannot fire there yet.

@@ -38,7 +38,9 @@ def test_single_event_acceptance_items(mini_catalog: Catalog) -> None:
 
 def test_correlation_acceptance_items(mini_catalog: Catalog) -> None:
     body = render_issue(_rule(kind="correlation"), mini_catalog).body
-    assert "Sigma correlation rule plus an equivalent OpenSearch Alerting monitor" in body
+    assert "Sigma correlation rule in `rules/correlation/`" in body
+    assert "Equivalent OpenSearch Alerting monitor in `lab/monitors/`" in body
+    assert "Sigma rule in `rules/" not in body
 
 
 def test_scheduled_acceptance_items(mini_catalog: Catalog) -> None:

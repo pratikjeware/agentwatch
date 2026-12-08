@@ -1,0 +1,51 @@
+---
+title: Encoded or Archived Data Piped to a Network Tool
+id: 17715f7e-ee36-5714-bd7f-9f949297a9f7
+name: AW-EX-004
+status: experimental
+description: >-
+  A command in agent lineage pipes the output of base64, gzip, xz, zip, tar or openssl enc into
+  curl, wget, nc, ncat or socat. Encoding before sending hides credentials from simple content
+  inspection.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1132.001'
+  - 'attack.t1560.001'
+  - 'attack.t1048'
+  - 'atlas.aml.t0123'
+  - 'atlas.aml.t0025'
+  - 'owasp.asi02-2026'
+  - 'owasp.llm02-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  encoder:
+    process.command_line|contains:
+      - 'base64'
+      - 'gzip'
+      - 'xz '
+      - 'zip '
+      - 'tar '
+      - 'openssl enc'
+  pipe_to_network:
+    process.command_line|contains:
+      - '| curl'
+      - '|curl'
+      - '| wget'
+      - '|wget'
+      - '| nc '
+      - '|nc '
+      - '| ncat'
+      - '|ncat'
+      - '| socat'
+      - '|socat'
+  condition: agent_context and encoder and pipe_to_network
+falsepositives:
+  - 'Streaming a compressed backup or artefact to an internal endpoint the user asked for'
+level: high
+tuning:
+  - 'Allow-list known internal destinations by host name in the command line.'

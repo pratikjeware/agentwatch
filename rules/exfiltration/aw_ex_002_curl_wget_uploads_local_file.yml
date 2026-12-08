@@ -1,0 +1,46 @@
+---
+title: curl or wget Uploads a Local File from Agent Lineage
+id: 98a7ff0b-1a69-5aac-9cc6-6a2cb0d9dbfc
+name: AW-EX-002
+status: experimental
+description: >-
+  curl or wget was run by the agent with an option that sends the contents of a local file (-d
+  @file, --data-binary @file, -F name=@file, -T, --upload-file, --post-file). This is the most
+  common exfiltration one-liner in prompt-injection payloads.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1048'
+  - 'attack.t1567'
+  - 'atlas.aml.t0086'
+  - 'atlas.aml.t0025'
+  - 'owasp.asi02-2026'
+  - 'owasp.llm02-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  http_client:
+    process.command_line|contains:
+      - 'curl '
+      - 'wget '
+  file_upload:
+    process.command_line|contains:
+      - ' -d @'
+      - ' -d@'
+      - ' --data @'
+      - ' --data-binary @'
+      - ' --data-urlencode @'
+      - '=@'
+      - ' -T '
+      - ' --upload-file'
+      - ' --post-file'
+      - ' --body-file'
+  condition: agent_context and http_client and file_upload
+falsepositives:
+  - 'Uploading build artefacts or test fixtures to an internal service the user asked for'
+level: high
+tuning:
+  - 'Allow-list the internal upload host in the command line rather than excluding curl.'

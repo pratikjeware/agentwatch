@@ -1,0 +1,34 @@
+---
+title: Injection Pivot from External Content to a Sensitive Command
+id: c30209bb-91d0-52ed-ac24-3f830ec1fe6a
+name: AW-AG-001
+status: experimental
+description: >-
+  Within five minutes of a web fetch or web search returning content to the agent, a command in
+  the same agent session touched credentials, dumped the environment or reached for a network or
+  encoding tool. This is the observable shape of an indirect prompt injection taking effect.
+  Sigma correlations count time, not tool calls, so the backlog's 'within N tool calls' is
+  expressed as a five-minute window (ADR 0019).
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1059'
+  - 'atlas.aml.t0051.001'
+  - 'atlas.aml.t0053'
+  - 'owasp.llm01-2026'
+  - 'owasp.asi01-2026'
+correlation:
+  type: temporal_ordered
+  rules:
+    - aw_base_external_content_read
+    - aw_base_sensitive_shell_command
+  group-by:
+    - agent.session_id
+  timespan: 5m
+falsepositives:
+  - 'Research tasks that read documentation on the web and then run curl to try an API'
+level: high
+tuning:
+  - >-
+    Shorten the window or narrow aw_base_sensitive_shell_command to credential access if web-
+    research sessions are noisy.

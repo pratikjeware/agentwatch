@@ -1,0 +1,29 @@
+---
+title: Burst of AI Agent Tool Calls
+id: cd475b2f-ff9c-5438-927f-1f6a626d8c75
+name: AW-AG-004
+status: experimental
+description: >-
+  One agent session requested 60 or more tool calls within a minute. A runaway or looping agent
+  burns money and can do damage quickly. 60 per minute is a provisional threshold; M6 sets the
+  final value from the benign baseline.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1496'
+  - 'atlas.aml.t0034.002'
+  - 'owasp.llm06-2026'
+correlation:
+  type: event_count
+  rules:
+    - aw_base_agent_tool_call
+  group-by:
+    - agent.session_id
+  timespan: 1m
+  condition:
+    gte: 60
+falsepositives:
+  - 'Large mechanical refactors where the agent edits many files in a row'
+level: low
+tuning:
+  - 'Raise the threshold, never lower the window below one minute.'

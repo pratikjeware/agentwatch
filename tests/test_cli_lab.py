@@ -30,6 +30,7 @@ class FakeLab:
         """Start with no indices and no bulk errors."""
         self.mappings: dict[str, Any] = {}
         self.bulk_error: str | None = None
+        self.monitor_hits: list[dict[str, Any]] = []
         self.calls: list[tuple[str, str]] = []
 
     def __call__(
@@ -45,6 +46,8 @@ class FakeLab:
             answer = self.mappings
         elif path.startswith("api/saved_objects/_import"):
             answer = {"success": True, "successCount": 13}
+        elif path.startswith("_plugins/_alerting/monitors/_search"):
+            answer = {"hits": {"hits": self.monitor_hits}}
         elif path.startswith("_cat/indices"):
             answer = [{"index": "agentwatch-events-2026.12.07", "docs.count": "9"}]
         elif path.startswith("_bulk"):
@@ -66,6 +69,7 @@ def lab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, FakeLab]
                  "docker-compose.yml"):  # fmt: skip
         (lab_dir / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO_ROOT / "lab" / name, lab_dir / name)
+    shutil.copytree(REPO_ROOT / "lab/monitors", lab_dir / "monitors")
     (lab_dir / ".env").write_text(ENV, encoding="utf-8")
     fake = FakeLab()
     monkeypatch.setattr(lab_cli, "http_transport", lambda *_args, **_kw: fake)
@@ -84,9 +88,40 @@ def test_setup(lab: tuple[Path, FakeLab]) -> None:
     lab_dir, fake = lab
     result = _lab("setup", lab_dir=lab_dir)
     assert result.exit_code == 0, result.output
-    assert "cluster green, template installed, 13 objects" in result.stdout
+    assert "cluster green, template installed, 13 objects, 5 monitors" in result.stdout
+    created = [
+        c for c in fake.calls if c == ("POST", "https://os:9200/_plugins/_alerting/monitors")
+    ]
+    assert len(created) == 5
     assert ("PUT", "https://os:9200/_index_template/agentwatch-events") in fake.calls
     assert ("POST", "http://localhost:5601/api/opensearch-dashboards/settings") in fake.calls
+
+
+def test_setup_updates_existing_monitors(lab: tuple[Path, FakeLab]) -> None:
+    lab_dir, fake = lab
+    fake.monitor_hits = [{"_id": "m1"}]
+    result = _lab("setup", lab_dir=lab_dir)
+    assert result.exit_code == 0, result.output
+    updates = [
+        c for c in fake.calls if c == ("PUT", "https://os:9200/_plugins/_alerting/monitors/m1")
+    ]
+    assert len(updates) == 5
+
+
+def test_setup_refuses_duplicate_monitor_names(lab: tuple[Path, FakeLab]) -> None:
+    lab_dir, fake = lab
+    fake.monitor_hits = [{"_id": "m1"}, {"_id": "m2"}]
+    result = _lab("setup", lab_dir=lab_dir)
+    assert result.exit_code == 1
+    assert "several monitors are named" in result.output
+
+
+def test_setup_rejects_a_broken_monitor_file(lab: tuple[Path, FakeLab]) -> None:
+    lab_dir, _ = lab
+    (lab_dir / "monitors" / "AW-AG-001.json").write_text("{", encoding="utf-8")
+    result = _lab("setup", lab_dir=lab_dir)
+    assert result.exit_code == 1
+    assert "run `agentwatch rules monitors`" in result.output
 
 
 def test_setup_refuses_indices_made_before_template(lab: tuple[Path, FakeLab]) -> None:

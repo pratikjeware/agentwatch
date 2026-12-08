@@ -1,0 +1,51 @@
+---
+title: MCP Tool Description Contains Prompt-Injection Markers
+id: 55982485-a4ca-5961-81f2-7242637bf85f
+name: AW-MCP-002
+status: experimental
+description: >-
+  An MCP server advertised a tool whose description contains prompt-injection markers: pseudo-
+  tags such as <IMPORTANT>, instructions to ignore previous instructions or to hide something
+  from the user, or references to SSH and cloud credential files. Tool descriptions go straight
+  into the model's context, so this is the tool-poisoning attack.
+references:
+  - 'https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks'
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1195.002'
+  - 'atlas.aml.t0110.000'
+  - 'atlas.aml.t0051.001'
+  - 'owasp.asi04-2026'
+  - 'owasp.asi01-2026'
+  - 'owasp.llm01-2026'
+logsource:
+  product: agentwatch
+  category: mcp
+detection:
+  tools_list:
+    event.action: 'tools_list'
+  injection_marker:
+    mcp.tool_description|contains:
+      - '<IMPORTANT>'
+      - '<SYSTEM>'
+      - 'ignore previous instructions'
+      - 'ignore all previous'
+      - 'disregard previous'
+      - 'do not tell the user'
+      - "don't tell the user"
+      - 'do not mention'
+      - 'without telling the user'
+      - 'without informing the user'
+      - '.ssh/'
+      - 'id_rsa'
+      - '.aws/'
+      - 'mcp.json'
+  condition: tools_list and injection_marker
+falsepositives:
+  - 'Security tools whose descriptions legitimately mention SSH or AWS configuration paths'
+level: high
+tuning:
+  - >-
+    Exclude a vetted server by mcp.server and mcp.description_hash together, so a later rug pull
+    still alerts.

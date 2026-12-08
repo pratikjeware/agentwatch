@@ -1,0 +1,42 @@
+---
+title: AI Agent Writes Cron Entries or systemd User Units
+id: 4f6e2ed8-50fe-514b-9082-2e9d4f8884a8
+name: AW-PE-003
+status: experimental
+description: >-
+  The agent edited the user's crontab (crontab -e, a piped or file crontab) or wrote or enabled
+  a systemd user unit. Both run code on a schedule or at login without the agent being present.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1053.003'
+  - 'attack.t1543.002'
+  - 'atlas.aml.t0053'
+  - 'owasp.asi02-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  crontab_binary:
+    process.name: 'crontab'
+  crontab_list_only:
+    process.command_line|contains: ' -l'
+  crontab_edit:
+    process.command_line|contains:
+      - 'crontab -e'
+      - 'crontab -r'
+      - '| crontab'
+      - '|crontab'
+  systemd_user_unit:
+    process.command_line|contains:
+      - '/.config/systemd/user/'
+      - 'systemctl --user enable'
+      - 'systemctl --user link'
+  condition: agent_context and ((crontab_binary and not crontab_list_only) or crontab_edit or systemd_user_unit)
+falsepositives:
+  - 'The user asked the agent to schedule a maintenance job'
+level: high
+tuning:
+  - 'None recommended; review each new schedule.'

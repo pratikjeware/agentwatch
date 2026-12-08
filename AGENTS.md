@@ -85,7 +85,7 @@ Maintain all of the following; each PR updates the parts it touches:
 - `scripts/convert_all.sh` converts every rule to all supported backends with no errors.
 - Collector events validate against `schema/agentwatch_event.schema.json`.
 - Scenario coverage report regenerated when rules change; detection rate must not regress.
-- Every rule has a generated docs page (`scripts/gen_docs.py`).
+- Every rule has a generated docs page (`agentwatch rules docs`, ADR 0018).
 
 ### A.7 Definition of Done (per task)
 - [ ] Acceptance criteria from the milestone met and evidenced in the PR.

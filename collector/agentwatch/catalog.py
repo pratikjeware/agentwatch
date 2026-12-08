@@ -137,6 +137,26 @@ class Catalog:
             _merge_unique(entries, parsed.entries, path, "identifier")
         return cls(sources, entries)
 
+    @classmethod
+    def from_directory(cls, directory: Path) -> "Catalog":
+        """Load every ``*.yaml`` catalogue file in ``directory``.
+
+        Args:
+            directory: Usually ``mappings/``.
+
+        Returns:
+            The merged catalogue.
+
+        Raises:
+            CatalogError: If the directory has no catalogue files, or as
+                :meth:`from_files`.
+        """
+        paths = sorted(directory.glob("*.yaml"))
+        if not paths:
+            msg = f"{directory}: no catalogue files (*.yaml) found"
+            raise CatalogError(msg)
+        return cls.from_files(paths)
+
     @property
     def sources(self) -> Mapping[Framework, Source]:
         """Provenance per framework."""

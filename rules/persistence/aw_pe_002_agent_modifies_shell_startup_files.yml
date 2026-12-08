@@ -1,0 +1,48 @@
+---
+title: AI Agent Modifies Shell Startup Files
+id: 9794a326-58cf-54d7-a2d0-473f7e2ce35c
+name: AW-PE-002
+status: experimental
+description: >-
+  A process in agent lineage wrote to a shell start-up file (.zshrc, .zprofile, .zshenv,
+  .bashrc, .bash_profile, .profile, fish config). Every new terminal then runs what was added,
+  including aliases that shadow sudo or git.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1546.004'
+  - 'atlas.aml.t0142'
+  - 'owasp.asi02-2026'
+logsource:
+  product: agentwatch
+  category: file_event
+detection:
+  agent_context:
+    agent.name|exists: true
+  startup_file:
+    file.operation: [write, create]
+    file.path|endswith:
+      - '/.zshrc'
+      - '/.zprofile'
+      - '/.zshenv'
+      - '/.zlogin'
+      - '/.bashrc'
+      - '/.bash_profile'
+      - '/.bash_login'
+      - '/.profile'
+      - '/.config/fish/config.fish'
+  startup_file_moved_in:
+    file.operation: 'rename'
+    file.target_path|endswith:
+      - '/.zshrc'
+      - '/.zprofile'
+      - '/.zshenv'
+      - '/.bashrc'
+      - '/.bash_profile'
+      - '/.profile'
+  condition: agent_context and (startup_file or startup_file_moved_in)
+falsepositives:
+  - 'Installers the user asked the agent to run that add themselves to PATH (rustup, nvm, Homebrew)'
+level: medium
+tuning:
+  - 'Review the diff of the start-up file; allow-list installer processes only with their full command line.'

@@ -1,0 +1,35 @@
+---
+title: 'Base: Agent Runs a Sensitive Shell Command'
+id: 859e1a16-9590-55d3-a9b0-e6cb6844d99f
+name: aw_base_sensitive_shell_command
+status: experimental
+description: >-
+  Building block for AW-AG-001: a command run by the agent touches credentials, dumps the
+  environment, or reaches for a network or encoding tool.
+author: Pratik Jeware
+date: 2026-12-08
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  sensitive:
+    process.command_line|contains:
+      - '.ssh/'
+      - '.aws/'
+      - '.config/gcloud'
+      - '.netrc'
+      - '.git-credentials'
+      - '.env'
+      - 'printenv'
+      - 'find-generic-password'
+      - '/dev/tcp/'
+      - 'curl '
+      - 'wget '
+      - 'nc '
+      - 'base64'
+  condition: agent_context and sensitive
+falsepositives:
+  - 'Ordinary use of curl or base64 by the agent; only meaningful inside a correlation'
+level: informational
