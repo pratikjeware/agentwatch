@@ -17,7 +17,9 @@ site/
 
 # Secrets and local settings
 .env
+# lab/.env (generated passwords) is covered by the pattern above
 .claude/settings.local.json
 
 # Upstream data downloaded for `agentwatch mappings refresh`
 upstream/
+lab/.state/

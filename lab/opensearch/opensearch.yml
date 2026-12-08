@@ -1,0 +1,25 @@
+---
+# OpenSearch node settings for the AgentWatch lab (single node, localhost only).
+# The security plugin uses the lab's own CA and node certificate from
+# `agentwatch lab init`, not the demo certificates, whose private keys are
+# public. See docs/decisions/0014-opensearch-lab-security.md.
+cluster.name: agentwatch-lab
+node.name: opensearch
+network.host: 0.0.0.0
+discovery.type: single-node
+
+plugins.security.ssl.transport.pemcert_filepath: certs/node.pem
+plugins.security.ssl.transport.pemkey_filepath: certs/node-key.pem
+plugins.security.ssl.transport.pemtrustedcas_filepath: certs/root-ca.pem
+plugins.security.ssl.transport.enforce_hostname_verification: false
+plugins.security.ssl.http.enabled: true
+plugins.security.ssl.http.pemcert_filepath: certs/node.pem
+plugins.security.ssl.http.pemkey_filepath: certs/node-key.pem
+plugins.security.ssl.http.pemtrustedcas_filepath: certs/root-ca.pem
+plugins.security.nodes_dn:
+  - "CN=opensearch,OU=lab,O=AgentWatch"
+# Load the security index from config/opensearch-security on first start.
+plugins.security.allow_default_init_securityindex: true
+plugins.security.restapi.roles_enabled:
+  - all_access
+plugins.security.system_indices.enabled: true

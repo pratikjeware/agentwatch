@@ -7,6 +7,7 @@ Commands:
 * ``schema`` (M1): export the event JSON Schema and validate event files.
 * ``hook claude-code`` (M2): log one Claude Code hook event (run by Claude Code).
 * ``tap`` (M2): proxy a stdio MCP server and log its JSON-RPC traffic.
+* ``lab`` (M3): set up the OpenSearch lab and replay event files into it.
 * ``backlog`` (M0): validate the detection backlog, render its docs page, and
   render GitHub issue payloads.
 * ``mappings`` (M0): rebuild the pinned ATT&CK/ATLAS catalogue from upstream data.
@@ -22,8 +23,8 @@ import pwd
 import shlex
 import socket
 import sys
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
@@ -34,6 +35,7 @@ import typer
 from agentwatch import __version__
 from agentwatch.backlog import BacklogError, Rule, load_backlog, parse_backlog_file
 from agentwatch.catalog import Catalog, CatalogError
+from agentwatch.cliutil import CheckOption, fail_on, write_or_check
 from agentwatch.collect import CollectError, Collector, CollectStats, Source, bounded_lines
 from agentwatch.eventlog import EventLog, EventLogError, default_path
 from agentwatch.fileio import FileInputError
@@ -46,6 +48,7 @@ from agentwatch.hooklog import (
     host_os,
     log_hook,
 )
+from agentwatch.lab.cli import lab_app
 from agentwatch.lineage import LineageEngine
 from agentwatch.logconfig import JsonFormatter, LogFormat, configure_logging
 from agentwatch.mcpconfig import McpConfigError, discover_config_files, load_servers
@@ -108,6 +111,7 @@ schema_app = typer.Typer(help="Export and check the common event schema.", no_ar
 hook_app = typer.Typer(help="Log agent hook events (run by the agent).", no_args_is_help=True)
 app.add_typer(backlog_app, name="backlog")
 app.add_typer(hook_app, name="hook")
+app.add_typer(lab_app, name="lab")
 app.add_typer(mappings_app, name="mappings")
 app.add_typer(schema_app, name="schema")
 
@@ -117,10 +121,6 @@ BacklogOption = Annotated[
 MappingsOption = Annotated[
     Path,
     typer.Option("--mappings", help="Directory of catalogue YAML files.", file_okay=False),
-]
-CheckOption = Annotated[
-    bool,
-    typer.Option("--check", help="Fail if the output file differs instead of writing it."),
 ]
 
 
@@ -149,16 +149,9 @@ def version() -> None:
     typer.echo(f"agentwatch {__version__}")
 
 
-@contextmanager
-def _fail_on_expected_errors() -> Iterator[None]:
+def _fail_on_expected_errors() -> AbstractContextManager[None]:
     """Turn known domain errors into a logged message and exit code 1."""
-    try:
-        yield
-    except _EXPECTED_ERRORS as exc:
-        # Semgrep's logging-error-without-handling misreads typer.Exit as propagation;
-        # exiting is the handling here. Suppression tracked in issue #1.
-        logger.error("%s", exc)  # nosemgrep
-        raise typer.Exit(code=1) from exc
+    return fail_on(_EXPECTED_ERRORS)
 
 
 def _load(backlog: Path, mappings: Path) -> tuple[tuple[Rule, ...], Catalog]:
@@ -168,19 +161,6 @@ def _load(backlog: Path, mappings: Path) -> tuple[tuple[Rule, ...], Catalog]:
         raise CatalogError(msg)
     catalog = Catalog.from_files(paths)
     return load_backlog(backlog, catalog), catalog
-
-
-def _write_or_check(path: Path, content: str, *, check: bool, regenerate: str) -> None:
-    if check:
-        current = path.read_text(encoding="utf-8") if path.exists() else None
-        if current != content:
-            logger.error("%s is out of date; run `%s`", path, regenerate)
-            raise typer.Exit(code=1)
-        logger.info("%s is up to date", path)
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
-    logger.info("wrote %s", path)
 
 
 @backlog_app.command("validate")
@@ -214,7 +194,7 @@ def backlog_docs(
     with _fail_on_expected_errors():
         rules, catalog = _load(backlog, mappings)
     page = render_backlog_page(rules, catalog)
-    _write_or_check(out, page, check=check, regenerate="agentwatch backlog docs")
+    write_or_check(out, page, check=check, regenerate="agentwatch backlog docs")
 
 
 @backlog_app.command("issues")
@@ -244,7 +224,7 @@ def backlog_issues(
     if out is None:
         typer.echo(text, nl=False)
         return
-    _write_or_check(out, text, check=False, regenerate="agentwatch backlog issues")
+    write_or_check(out, text, check=False, regenerate="agentwatch backlog issues")
 
 
 @mappings_app.command("refresh")
@@ -277,7 +257,7 @@ def mappings_refresh(
             _collect(rules, lambda rule: rule.attack),
             _collect(rules, lambda rule: rule.atlas),
         )
-    _write_or_check(
+    write_or_check(
         out, dump_catalog(document), check=check, regenerate="agentwatch mappings refresh"
     )
 
@@ -410,7 +390,7 @@ def schema_export(
     Example:
         agentwatch schema export --check
     """
-    _write_or_check(out, render_json_schema(), check=check, regenerate="agentwatch schema export")
+    write_or_check(out, render_json_schema(), check=check, regenerate="agentwatch schema export")
 
 
 @schema_app.command("validate")

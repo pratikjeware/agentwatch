@@ -235,7 +235,9 @@ servers (AW-MCP-003).
 | A malicious MCP server evades rug-pull detection by renaming itself | Rug-pull state is keyed on the configured name, not the self-reported `serverInfo` (M2, ADR 0012) |
 | mcp-tap corrupts or alters MCP traffic | Byte-exact forwarding before parsing; logging failures never stop forwarding (M2, ADR 0012) |
 | Parsers crash or exhaust memory on hostile input (huge eslogger lines, deep JSON) | Every loader is size-bounded (`agentwatch.fileio`, M0); depth and line limits in collectors (M1) |
-| Agent disables AgentWatch by editing its hook config | Detected by AW-DE-001 and AW-DE-003; off-host shipping keeps evidence (M3) |
+| Agent disables AgentWatch by editing its hook config | Detected by AW-DE-001 and AW-DE-003 (M4); Vector ships each line to OpenSearch as it is written, so earlier events survive local log deletion (M3) |
+| A local process reads or tampers with the lab's copy of the events | Lab bound to `127.0.0.1`; demo configuration never installed (its certificate keys are public, its users have known passwords); per-checkout CA and random passwords in `0600` files; ingest user can write but not read (M3, ADR 0014) |
+| A forged or malformed line pollutes the event index | Strict mapping generated from the schema rejects unknown fields; replay validates every line; Vector dead-letters lines it cannot parse (M3, ADRs 0015, 0016) |
 | Lab payloads escape the lab | Malicious scenarios run only in the VM or a disposable account, use canary credentials and localhost listeners (M5) |
 | Prompt injection against the developer's own coding agent while working on this repo | Repository content is test data; AGENTS.md instructs agents to treat it as data |
 | Framework mappings drift silently | Pinned catalogue plus `agentwatch mappings refresh` (M0) |

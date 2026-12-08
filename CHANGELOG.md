@@ -8,6 +8,32 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- M3 search lab: `lab/docker-compose.yml` with OpenSearch 3.10.1,
+  OpenSearch Dashboards 3.10.0 and Vector 0.63.0, pinned by multi-arch digest,
+  published on `127.0.0.1` only, and `make lab-up` / `lab-demo` /
+  `lab-status` / `lab-logs` / `lab-down` / `lab-reset`.
+- `agentwatch lab init`: random passwords in `lab/.env`, a per-checkout CA
+  and node certificate, the security plugin's users (bcrypt via the image's
+  `hash.sh`) and Vector's secret file. The OpenSearch demo security
+  configuration (public certificate keys, users with known passwords) is never
+  installed; Vector and replay use a write-only `agentwatch_writer` user.
+- Vector pipeline: tails `*.ndjson`, keeps events unchanged, writes daily
+  `agentwatch-events-YYYY.MM.DD` indices with the SHA-256 of each line as the
+  document id, end-to-end acknowledgements, and an `agentwatch-deadletter-*`
+  index for lines it cannot parse.
+- `agentwatch lab template`: a strict OpenSearch index template generated from
+  the event JSON Schema (`date_nanos`, `flat_object` for `tool.input`,
+  `ip`, keyword plus text sub-fields), checked for drift in CI.
+- `agentwatch lab dashboards` and `agentwatch lab setup`: the "Agent activity
+  overview" dashboard (tool calls per session, top tools and commands,
+  sensitive file touches, egress destinations, MCP traffic, tool definition
+  changes, latest events) generated from a typed panel list and checked
+  against the mapping.
+- `agentwatch lab replay [--rebase-time]`: validated bulk loading with the
+  same index names and ids as Vector; `agentwatch lab status`.
+- `scripts/lab_latency.py` (ingest latency), a CI `lab` job that starts the
+  lab and runs `tests/e2e`, ADRs 0014 to 0016, the search lab guide and the
+  M3 report.
 - M2 Claude Code hook logger: `agentwatch hook claude-code` turns each hook
   payload (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
   `PostToolUseFailure`, `SessionEnd`, and any other event generically) into a
@@ -92,6 +118,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Shared CLI helpers (`--check` handling, expected-error exit) moved to
+  `agentwatch.cliutil` so the `lab` command group can use them.
+- README M3 names `agentwatch lab replay` instead of `scripts/replay.py`
+  (ADR 0016).
 - README: references ATT&CK v20.1 (T1562 revoked in favour of T1685 / T1690),
   ATLAS release 2026.11, OWASP LLM Top 10 2026 and Agentic Top 10 2026, and MCP
   revision 2026-07-28 (no `initialize` handshake; `server/discover`).

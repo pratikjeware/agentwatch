@@ -1,0 +1,55 @@
+# AgentWatch developer shortcuts. Run `make help` for the list.
+#
+# The lab targets wrap `docker compose -f lab/docker-compose.yml` and the
+# `agentwatch lab` commands in the order the lab needs (docs/lab.md).
+
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+# Event logs Vector tails (read-only). The M2 hook logger and mcp-tap write here.
+AGENTWATCH_LOG_DIR ?= $(HOME)/.agentwatch
+# Where `make lab-demo` writes the collected example events.
+LAB_DEMO_DIR ?= lab/.state/demo
+
+export AGENTWATCH_LOG_DIR
+export LAB_UID := $(shell id -u)
+export LAB_GID := $(shell id -g)
+
+COMPOSE := docker compose -f lab/docker-compose.yml
+AW := uv run agentwatch
+
+.PHONY: help lab-init lab-up lab-demo lab-status lab-logs lab-down lab-reset
+
+help: ## Show this help
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+lab-init: ## Create lab passwords, TLS certificates and users (once)
+	$(AW) lab init
+
+lab-up: lab-init ## Start OpenSearch, Dashboards and Vector, then install template and dashboards
+	mkdir -p -m 700 "$(AGENTWATCH_LOG_DIR)"
+	$(COMPOSE) up -d --wait opensearch opensearch-dashboards
+	$(AW) lab setup
+	$(COMPOSE) --profile ingest up -d vector
+	@echo "Dashboards: http://localhost:5601 (user admin, password OPENSEARCH_ADMIN_PASSWORD in lab/.env)"
+
+lab-demo: ## Load the example sessions from examples/, shifted to now
+	mkdir -p -m 700 "$(LAB_DEMO_DIR)"
+	$(AW) collect --source eslogger --strict -i examples/eslogger-claude-session.ndjson -o "$(LAB_DEMO_DIR)/eslogger.ndjson"
+	$(AW) collect --source tetragon --strict -i examples/tetragon-claude-session.ndjson -o "$(LAB_DEMO_DIR)/tetragon.ndjson"
+	$(AW) lab replay --rebase-time "$(LAB_DEMO_DIR)/eslogger.ndjson" "$(LAB_DEMO_DIR)/tetragon.ndjson" \
+	  examples/claude-hooks-session.ndjson examples/mcp-tap-session.ndjson
+
+lab-status: ## Show cluster health and event counts per index
+	$(AW) lab status
+
+lab-logs: ## Follow the lab containers' logs
+	$(COMPOSE) --profile ingest logs -f --tail 50
+
+lab-down: ## Stop the lab, keeping its data
+	$(COMPOSE) --profile ingest down
+
+lab-reset: ## Stop the lab and delete its data, certificates and users (keeps lab/.env)
+	$(COMPOSE) --profile ingest down --volumes
+	rm -rf lab/.state

@@ -186,6 +186,85 @@ $ jq -c '[.event.action, .mcp.tool_name, .mcp.description_changed]' /tmp/mcp.ndj
 Run it again with `ECHO_DESCRIPTION='something else'` set and the second
 `tools_list` event has `"description_changed": true`.
 
+## `agentwatch lab` (M3 search lab)
+
+The lab commands run from the repository root; `make lab-up`, `make lab-demo`
+and the other `make lab-*` targets wrap them ([search lab](lab.md)). Every
+command takes `--lab-dir DIR` (default `lab`). Settings come from `lab/.env`
+([configuration](configuration.md#search-lab-labenv)).
+
+| Make target | Runs |
+|---|---|
+| `make lab-up` | `lab init`, `docker compose up --wait` (OpenSearch, Dashboards), `lab setup`, then Vector |
+| `make lab-demo` | `collect` on the two sensor examples, then `lab replay --rebase-time` on all four example sessions |
+| `make lab-status` | `lab status` |
+| `make lab-logs` / `lab-down` / `lab-reset` | Follow logs / stop keeping data / stop and delete data, certificates and users |
+
+### `agentwatch lab init`
+
+Creates whatever is missing of: `lab/.env` with three random passwords,
+the lab CA and node certificate (`openssl`), the security plugin's
+`internal_users.yml` (bcrypt via the OpenSearch image's `hash.sh`, so Docker
+is needed), and Vector's password file. Safe to re-run.
+
+```console
+$ uv run agentwatch lab init
+INFO agentwatch.lab: wrote lab/.env with new random passwords
+INFO agentwatch.lab: created the lab CA and node certificate in lab/.state/certs
+INFO agentwatch.lab: wrote lab/.state/security/internal_users.yml
+INFO agentwatch.lab: wrote lab/.state/secrets/vector/agentwatch_writer_password
+INFO agentwatch.lab: created lab/.state/vector
+lab init: done
+```
+
+### `agentwatch lab setup`
+
+On a running lab: checks cluster health, installs the event and dead-letter
+index templates, refuses to continue if an `agentwatch-events-*` index exists
+without the strict mapping, imports the dashboard saved objects (overwriting
+older versions) and makes `agentwatch-events-*` the default index pattern.
+
+```console
+$ uv run agentwatch lab setup
+lab setup: cluster green, template installed, 13 objects
+```
+
+### `agentwatch lab replay`
+
+Validates event files against the schema, then bulk-loads them as
+`agentwatch_writer` into `agentwatch-events-YYYY.MM.DD` (UTC date of each
+event). Document ids are the SHA-256 of each line, as in the Vector pipeline,
+so repeated loads do not duplicate. One invalid line stops the replay before
+anything is sent; any document OpenSearch rejects makes the exit code 1.
+
+| Option | Default | Effect |
+|---|---|---|
+| `FILES...` | required | NDJSON event files |
+| `--rebase-time` | off | Shift each file's date fields (`@timestamp`, `process.start`) so its newest event is now, keeping the gaps |
+| `--schema FILE` | `schema/agentwatch_event.schema.json` | Schema used for validation |
+
+```console
+$ uv run agentwatch lab replay --rebase-time examples/claude-hooks-session.ndjson
+replayed 9 events into 1 index(es): 9 indexed, 0 rejected
+```
+
+### `agentwatch lab status`
+
+```console
+$ uv run agentwatch lab status
+cluster: green
+agentwatch-deadletter-2026.12.08: 2 documents
+agentwatch-events-2026.12.08: 30 documents
+```
+
+### `agentwatch lab template` and `agentwatch lab dashboards`
+
+Generate `lab/opensearch/index-template.json` from the event schema and
+`lab/dashboards/agentwatch-dashboards.ndjson` from the panel list in
+`agentwatch/lab/dashboards.py` ([ADR 0016](decisions/0016-generated-index-template-and-dashboards.md)).
+`--check` exits 1 if the committed file is stale (CI uses it); `dashboards`
+also fails if a panel uses a field the template does not map as aggregatable.
+
 ## `agentwatch schema export`
 
 Writes `schema/agentwatch_event.schema.json` from the event models.

@@ -150,6 +150,41 @@ identifier defined twice is an error.
 `mappings/techniques.yaml` is generated; do not edit it by hand.
 `mappings/owasp.yaml` is maintained by hand.
 
+## Search lab (`lab/.env`)
+
+`agentwatch lab init` writes `lab/.env` (`0600`, git-ignored);
+`lab/.env.example` documents it. Docker Compose and the `agentwatch lab`
+commands read it; environment variables of the same name override it.
+
+| Variable | Type | Default | Effect |
+|---|---|---|---|
+| `OPENSEARCH_ADMIN_PASSWORD` | secret | generated | `admin`: `lab setup`, `lab status`, Dashboards login |
+| `OPENSEARCH_KIBANASERVER_PASSWORD` | secret | generated | `kibanaserver`: the Dashboards server's own login |
+| `AGENTWATCH_WRITER_PASSWORD` | secret | generated | `agentwatch_writer`: Vector and `lab replay` (write-only) |
+| `OPENSEARCH_URL` | URL | `https://localhost:9200` | Where the lab commands reach OpenSearch (verified with the lab CA) |
+| `DASHBOARDS_URL` | URL | `http://localhost:5601` | Where `lab setup` reaches Dashboards (plain HTTP is allowed only to loopback) |
+
+The passwords are copied into OpenSearch's security index on first start;
+change them only together with `make lab-reset`.
+
+`make` variables:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `AGENTWATCH_LOG_DIR` | `~/.agentwatch` | Directory Vector tails (`*.ndjson`, mounted read-only) |
+| `LAB_DEMO_DIR` | `lab/.state/demo` | Where `make lab-demo` writes the collected sensor examples |
+| `LAB_UID`, `LAB_GID` | `id -u`, `id -g` | User Vector runs as, so it can read your `0600` logs |
+
+Generated state under `lab/.state/` (git-ignored, removed by `make lab-reset`):
+
+| Path | Contents |
+|---|---|
+| `certs/root-ca.pem`, `root-ca-key.pem` | Lab CA (key `0600`, never mounted) |
+| `certs/node.pem`, `node-key.pem` | OpenSearch certificate for `opensearch`, `localhost`, `127.0.0.1` |
+| `security/internal_users.yml` | bcrypt hashes for the three users |
+| `secrets/vector/agentwatch_writer_password` | Vector's secret file (`0600`) |
+| `vector/` | Vector's file checkpoints |
+
 ## Input limits
 
 | Input | Limit | Why |
@@ -158,7 +193,10 @@ identifier defined twice is an error.
 | Upstream MITRE files (`mappings refresh`) | 256 MiB | The ATT&CK bundle is about 55 MB |
 | Collector input line | `AGENTWATCH_MAX_LINE_CHARS` (1 Mi characters) | Read in bounded chunks; a longer line is skipped |
 | MCP config files | 32 MiB | `~/.claude.json` grows with project history |
-| Event files (`schema validate`) | 256 MiB | |
+| Event files (`schema validate`, `lab replay`) | 256 MiB | |
+| Vector input line | 1 MiB | Matches the collector's line limit |
+| One `_bulk` request (`lab replay`) | 500 events or 5 MiB | |
+| Lab API responses | 64 MiB, 60 s timeout | |
 | Lineage | 65,536 processes, 64 parent hops, 8 command layers | Bounded memory and work per event |
 
 YAML is always parsed with the safe loader, so tags such as

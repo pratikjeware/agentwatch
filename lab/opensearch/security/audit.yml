@@ -1,0 +1,7 @@
+---
+# Security audit log off: the lab is a single-user, localhost-only demo.
+_meta:
+  type: "audit"
+  config_version: 2
+config:
+  enabled: false

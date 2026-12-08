@@ -1,0 +1,101 @@
+---
+# Vector pipeline for the AgentWatch lab (ADR 0015).
+#
+#   /data/*.ndjson  ──►  parse (VRL)  ──►  OpenSearch agentwatch-events-YYYY.MM.DD
+#                           │
+#                           └─ dropped ──►  OpenSearch agentwatch-deadletter-YYYY.MM.DD
+#
+# Each line must already be an AgentWatch event (collector, hook logger or
+# mcp-tap output). The pipeline does not change events: it only checks that a
+# line is a JSON object with an RFC 3339 `@timestamp`, derives the daily index
+# from that timestamp, and sets the document _id to the SHA-256 of the line,
+# so a re-read file or a replay of the same line never creates a duplicate.
+data_dir: /var/lib/vector
+
+# The writer password is read from a file made by `agentwatch lab init`
+# (lab/.state/secrets/vector/), never from an environment variable.
+secret:
+  lab:
+    type: directory
+    path: /run/secrets/agentwatch
+    remove_trailing_whitespace: true
+
+sources:
+  agentwatch_files:
+    type: file
+    include:
+      - /data/*.ndjson
+    read_from: beginning
+    # Events are bounded by the collector (1 MiB per line by default).
+    max_line_bytes: 1048576
+
+transforms:
+  parse:
+    type: remap
+    inputs: [agentwatch_files]
+    drop_on_error: true
+    drop_on_abort: true
+    reroute_dropped: true
+    source: |
+      raw = string!(.message)
+      doc_id = sha2(raw, variant: "SHA-256")
+      parsed, err = parse_json(raw, max_depth: 64)
+      if err != null || !is_object(parsed) {
+        abort
+      }
+      event = object!(parsed)
+      moment, err = parse_timestamp(string(event."@timestamp") ?? "", "%+")
+      if err != null {
+        abort
+      }
+      day = format_timestamp!(moment, "%Y.%m.%d", timezone: "UTC")
+      . = event
+      .agentwatch_doc_id = doc_id
+      .agentwatch_day = day
+
+sinks:
+  opensearch_events:
+    type: elasticsearch
+    inputs: [parse]
+    endpoints: ["https://opensearch:9200"]
+    api_version: v7
+    mode: bulk
+    bulk:
+      action: index
+      # The literal prefix confines dynamic index names to agentwatch-events-*.
+      index: "agentwatch-events-{{ agentwatch_day }}"
+    id_key: agentwatch_doc_id
+    # End-to-end acknowledgements: the file source checkpoints a line only
+    # after OpenSearch has accepted it, so a restart never skips events.
+    acknowledgements:
+      enabled: true
+    encoding:
+      except_fields: [agentwatch_doc_id, agentwatch_day]
+    auth:
+      strategy: basic
+      user: agentwatch_writer
+      password: "SECRET[lab.agentwatch_writer_password]"
+    tls:
+      ca_file: /etc/vector/certs/root-ca.pem
+      verify_certificate: true
+      verify_hostname: true
+
+  opensearch_deadletter:
+    type: elasticsearch
+    inputs: [parse.dropped]
+    endpoints: ["https://opensearch:9200"]
+    api_version: v7
+    mode: bulk
+    bulk:
+      action: index
+      index: "agentwatch-deadletter-%Y.%m.%d"
+    acknowledgements:
+      enabled: true
+    auth:
+      strategy: basic
+      user: agentwatch_writer
+      password: "SECRET[lab.agentwatch_writer_password]"
+    tls:
+      ca_file: /etc/vector/certs/root-ca.pem
+      verify_certificate: true
+      verify_hostname: true

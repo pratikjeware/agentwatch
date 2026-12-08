@@ -51,10 +51,43 @@ jobs:
             -i examples/tetragon-claude-session.ndjson -o "$RUNNER_TEMP/tg-events.ndjson"
           uv run agentwatch schema validate "$RUNNER_TEMP/es-events.ndjson" "$RUNNER_TEMP/tg-events.ndjson" \
             examples/claude-hooks-session.ndjson examples/mcp-tap-session.ndjson
+      - name: lab index template + dashboards drift
+        run: |
+          uv run agentwatch lab template --check
+          uv run agentwatch lab dashboards --check
       - name: pytest + coverage
         run: uv run pytest -q --cov --cov-report=term-missing --cov-fail-under=95
       - name: mkdocs build --strict
         run: uv run mkdocs build --strict
+
+  lab:
+    name: lab end-to-end (OpenSearch, Dashboards, Vector)
+    runs-on: ubuntu-24.04
+    env:
+      AGENTWATCH_LOG_DIR: ${{ runner.temp }}/agentwatch-logs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - name: make lab-up (init, compose up, setup, Vector)
+        run: make lab-up
+      - name: feed Vector a hook log and replay the example sessions
+        run: |
+          cp examples/claude-hooks-session.ndjson "$AGENTWATCH_LOG_DIR/hooks.ndjson"
+          make lab-demo
+          make lab-status
+      - name: end-to-end tests against the running lab
+        run: uv run pytest -q tests/e2e
+      - name: container logs
+        if: failure()
+        run: docker compose -f lab/docker-compose.yml --profile ingest logs --tail 200
+      - name: make lab-reset
+        if: always()
+        run: make lab-reset
 
   security:
     name: security scans
