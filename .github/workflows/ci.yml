@@ -63,8 +63,6 @@ jobs:
   lab:
     name: lab end-to-end (OpenSearch, Dashboards, Vector)
     runs-on: ubuntu-24.04
-    env:
-      AGENTWATCH_LOG_DIR: ${{ runner.temp }}/agentwatch-logs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -73,6 +71,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync
+      # The runner context is not available in job-level env, so set it here.
+      - name: log directory for Vector
+        run: echo "AGENTWATCH_LOG_DIR=$RUNNER_TEMP/agentwatch-logs" >> "$GITHUB_ENV"
       - name: make lab-up (init, compose up, setup, Vector)
         run: make lab-up
       - name: feed Vector a hook log and replay the example sessions
