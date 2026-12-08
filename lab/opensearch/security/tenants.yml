@@ -1,0 +1,5 @@
+---
+# Multitenancy is off (config.yml), so no tenants are defined.
+_meta:
+  type: "tenants"
+  config_version: 2

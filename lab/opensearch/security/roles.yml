@@ -1,0 +1,19 @@
+---
+# Custom roles. The built-in roles used by roles_mapping.yml (all_access,
+# kibana_server) are static roles shipped inside the security plugin.
+_meta:
+  type: "roles"
+  config_version: 2
+agentwatch_writer:
+  description: "Vector and `agentwatch lab replay`: write AgentWatch events only"
+  cluster_permissions:
+    - "cluster_monitor"
+    - "indices:data/write/bulk"
+  index_permissions:
+    - index_patterns:
+        - "agentwatch-events-*"
+        - "agentwatch-deadletter-*"
+      allowed_actions:
+        - "create_index"
+        - "index"
+        - "indices:admin/mapping/put"

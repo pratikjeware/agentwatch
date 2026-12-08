@@ -97,6 +97,8 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# tests/e2e needs a running lab (`make lab-up`); CI's lab job runs it explicitly.
+norecursedirs = [".*", "*.egg", "build", "dist", "venv", "e2e"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
 

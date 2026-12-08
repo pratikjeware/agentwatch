@@ -1,0 +1,17 @@
+---
+# OpenSearch Dashboards for the AgentWatch lab. It listens on 127.0.0.1:5601
+# on the host (see docker-compose.yml) and talks to OpenSearch over TLS,
+# verifying the lab CA and the node's host name.
+server.name: agentwatch-dashboards
+server.host: "0.0.0.0"
+opensearch.hosts: ["https://opensearch:9200"]
+opensearch.ssl.verificationMode: full
+opensearch.ssl.certificateAuthorities: ["/usr/share/opensearch-dashboards/config/certs/root-ca.pem"]
+opensearch.username: "kibanaserver"
+opensearch.password: "${OPENSEARCH_KIBANASERVER_PASSWORD}"
+opensearch.requestHeadersAllowlist: ["authorization", "securitytenant"]
+opensearch_security.multitenancy.enabled: false
+opensearch_security.readonly_mode.roles: []
+# The lab serves Dashboards over plain HTTP on loopback only, so the session
+# cookie cannot be marked Secure (ADR 0014).
+opensearch_security.cookie.secure: false

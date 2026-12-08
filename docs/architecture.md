@@ -152,6 +152,49 @@ logger), [ADR 0012](decisions/0012-mcp-tap-transparent-stdio-proxy.md)
 (mcp-tap), [ADR 0013](decisions/0013-schema-v1-agent-native-fields.md) (schema
 fields).
 
+## M3 search lab (built)
+
+The lab stores events in OpenSearch for search and dashboards
+([search lab](lab.md)). Vector forwards log files unchanged; `agentwatch lab
+replay` loads finished files; both use the same index name and document id,
+so they never duplicate each other.
+
+```mermaid
+sequenceDiagram
+    participant M as make lab-up
+    participant I as agentwatch lab init
+    participant OS as OpenSearch
+    participant D as Dashboards
+    participant S as agentwatch lab setup
+    participant V as Vector
+    M->>I: passwords, lab CA + node cert, users (missing parts only)
+    M->>OS: compose up --wait (TLS, own users, no demo config)
+    M->>D: compose up --wait
+    M->>S: setup
+    S->>OS: PUT _index_template (strict, generated from the schema)
+    S->>D: import saved objects, default index pattern
+    M->>V: compose --profile ingest up
+    V->>V: tail ~/.agentwatch/*.ndjson (read-only)
+    V->>OS: _bulk agentwatch-events-YYYY.MM.DD, _id = sha256(line)
+    V->>OS: unparseable lines to agentwatch-deadletter-*
+```
+
+| Module | Role |
+|---|---|
+| `agentwatch.lab.mapping` | Pure: JSON Schema to the strict index template |
+| `agentwatch.lab.dashboards` | Pure: panel list to Dashboards saved objects; field checks against the mapping |
+| `agentwatch.lab.replay` | Validation, rebasing, index and id rules, bulk batching |
+| `agentwatch.lab.client` | `http.client` transport with mandatory CA and host-name verification, bounded responses |
+| `agentwatch.lab.init` | Passwords, certificates (`openssl`), user file (`hash.sh`), Vector secret |
+| `agentwatch.lab.setup` | Templates, stale-index check, saved-object import, status counts |
+| `agentwatch.lab.cli` | `agentwatch lab ...` |
+| `lab/docker-compose.yml`, `lab/vector/vector.yaml`, `lab/opensearch/`, `lab/dashboards/` | Container configuration |
+
+Design records: [ADR 0014](decisions/0014-opensearch-lab-security.md)
+(security), [ADR 0015](decisions/0015-vector-ingest-pipeline.md) (Vector),
+[ADR 0016](decisions/0016-generated-index-template-and-dashboards.md)
+(generated template and dashboards, replay command).
+
 ### How lineage tagging works
 
 ```mermaid
@@ -183,6 +226,11 @@ payloads (tool inputs and outputs the agent produced, possibly under attacker
 control) and MCP traffic (server-controlled text, including self-reported
 identity). Both are parsed with size bounds, redacted before writing, and
 never interpreted; mcp-tap never changes what it forwards.
+
+M3 adds the lab, which stores those events and so becomes a copy of
+sensitive activity (paths, commands, prompts). It is reachable only on
+`127.0.0.1`, uses its own CA and per-checkout passwords, and gives the
+ingest path write-only access ([ADR 0014](decisions/0014-opensearch-lab-security.md)).
 
 The four boundaries (content into context, registry into MCP process, MCP into
 context, agent into OS) and the detection opportunity at each are described in

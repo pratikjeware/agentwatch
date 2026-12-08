@@ -9,13 +9,14 @@
 | git | any recent | Cloning, pre-commit | |
 | gh (GitHub CLI) | any recent | Filing backlog issues only | Must be authenticated |
 | jq | 1.6 or later | Filing backlog issues only | |
-
 | eslogger | built into macOS 13+ (tested on macOS 27.2.1) | macOS telemetry (M1) | Needs `sudo` and Full Disk Access |
 | Tetragon | v1.8.0 | Linux telemetry (M1) | In the Ubuntu lab VM |
 | Claude Code | 2.1.335 (CLI, or bundled in the Claude desktop app) | Hook logger (M2) | Hooks need no extra install |
+| Docker Engine + Compose v2 | Engine 29.9, Compose 5.7 (Docker Desktop or Colima on macOS) | Search lab (M3) | 6 GB of memory for the Docker VM |
+| OpenSSL or LibreSSL | any recent (`openssl` command) | Search lab (M3) | Built into macOS |
+| make | GNU make 3.81 or later | Search lab (M3) | Xcode Command Line Tools on macOS |
 
-Later milestones add Docker Desktop or Colima (M3 lab), osquery (inventory
-snapshots), Ollama (M5 victim agent) and UTM, VirtualBox or Multipass for the
+Later milestones add osquery (inventory snapshots), Ollama (M5 victim agent) and UTM, VirtualBox or Multipass for the
 Linux VM. Each milestone's report lists the exact versions it was tested with.
 
 ## Install
@@ -47,6 +48,22 @@ your user from the same `.venv`.
 
 The settings use the absolute path of `.venv/bin/agentwatch`, so moving the
 checkout or deleting `.venv` breaks the hooks until you register them again.
+
+## Search lab (M3)
+
+The lab runs in Docker ([search lab](lab.md)). On macOS, either Docker
+Desktop (Settings → Resources → Memory: 6 GB) or Colima:
+
+```bash
+brew install colima docker docker-compose
+colima start --cpu 4 --memory 6
+docker info            # should print a Server section
+make lab-up            # first run downloads about 1.5 GB of images
+```
+
+On Linux, install Docker Engine with the Compose plugin and add yourself to
+the `docker` group. OpenSearch runs in single-node mode, so the
+`vm.max_map_count` bootstrap check does not apply.
 
 ## macOS notes
 
@@ -102,4 +119,5 @@ Then collect: see [usage](usage.md#live-on-linux-tetragon).
 | `collect` writes no events | Run with `--all` to see everything the sensor sends; add `--snapshot` if the agent started before the collector |
 | `~/.agentwatch/hooks.ndjson` stays empty | Check `~/.agentwatch/hook-errors.ndjson`; run `/hooks` in Claude Code to see whether the hooks are registered; start a new session after editing settings |
 | An MCP server stops working behind the tap | Read the server's log in the agent (stderr passes through); `agentwatch tap` prints `cannot start MCP server` if the command after `--` is wrong |
+| `make lab-up` fails or OpenSearch stays unhealthy | See the [search lab troubleshooting](lab.md#troubleshooting) table |
 | Many `skipping malformed line` warnings | The sensor's JSON changed (eslogger is not a stable API, [ADR 0008](decisions/0008-eslogger-field-mapping.md)); the warning names the field at fault |

@@ -1,0 +1,302 @@
+{
+  "_meta": {
+    "generated_by": "agentwatch lab template",
+    "source": "schema/"
+  },
+  "index_patterns": [
+    "agentwatch-events-*"
+  ],
+  "priority": 100,
+  "template": {
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "@timestamp": {
+          "format": "strict_date_optional_time_nanos",
+          "type": "date_nanos"
+        },
+        "agent": {
+          "properties": {
+            "conversation_id": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "depth": {
+              "type": "long"
+            },
+            "mcp_server": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "model": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "name": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "permission_mode": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "root_pid": {
+              "type": "long"
+            },
+            "session_id": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        },
+        "destination": {
+          "properties": {
+            "domain": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "ip": {
+              "type": "ip"
+            },
+            "port": {
+              "type": "long"
+            }
+          }
+        },
+        "event": {
+          "properties": {
+            "action": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "category": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "outcome": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "reason": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "source": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        },
+        "file": {
+          "properties": {
+            "operation": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "path": {
+              "fields": {
+                "text": {
+                  "type": "text"
+                }
+              },
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "target_path": {
+              "fields": {
+                "text": {
+                  "type": "text"
+                }
+              },
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        },
+        "host": {
+          "properties": {
+            "name": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "os": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        },
+        "mcp": {
+          "properties": {
+            "definition_changed": {
+              "type": "boolean"
+            },
+            "definition_hash": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "description_changed": {
+              "type": "boolean"
+            },
+            "description_hash": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "direction": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "error_code": {
+              "type": "long"
+            },
+            "first_description_hash": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "id": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "method": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "protocol_version": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "server": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "server_info": {
+              "properties": {
+                "name": {
+                  "ignore_above": 8191,
+                  "type": "keyword"
+                },
+                "version": {
+                  "ignore_above": 8191,
+                  "type": "keyword"
+                }
+              }
+            },
+            "tool_description": {
+              "type": "text"
+            },
+            "tool_name": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        },
+        "message": {
+          "type": "text"
+        },
+        "process": {
+          "properties": {
+            "args": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "code_signature": {
+              "properties": {
+                "signing_id": {
+                  "ignore_above": 8191,
+                  "type": "keyword"
+                },
+                "team_id": {
+                  "ignore_above": 8191,
+                  "type": "keyword"
+                }
+              }
+            },
+            "command_line": {
+              "fields": {
+                "text": {
+                  "type": "text"
+                }
+              },
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "executable": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "name": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "parent": {
+              "properties": {
+                "executable": {
+                  "ignore_above": 8191,
+                  "type": "keyword"
+                },
+                "name": {
+                  "ignore_above": 8191,
+                  "type": "keyword"
+                },
+                "pid": {
+                  "type": "long"
+                }
+              }
+            },
+            "pid": {
+              "type": "long"
+            },
+            "ppid": {
+              "type": "long"
+            },
+            "start": {
+              "format": "strict_date_optional_time_nanos",
+              "type": "date_nanos"
+            },
+            "working_directory": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        },
+        "tool": {
+          "properties": {
+            "duration_ms": {
+              "type": "double"
+            },
+            "input": {
+              "type": "flat_object"
+            },
+            "name": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            },
+            "response_excerpt": {
+              "type": "text"
+            },
+            "use_id": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        },
+        "user": {
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "name": {
+              "ignore_above": 8191,
+              "type": "keyword"
+            }
+          }
+        }
+      }
+    },
+    "settings": {
+      "index": {
+        "number_of_replicas": 0,
+        "number_of_shards": 1
+      }
+    }
+  }
+}

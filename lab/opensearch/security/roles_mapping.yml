@@ -1,0 +1,17 @@
+---
+_meta:
+  type: "rolesmapping"
+  config_version: 2
+all_access:
+  reserved: false
+  users:
+    - "admin"
+  description: "Lab administrator: setup, Dashboards login"
+kibana_server:
+  reserved: true
+  users:
+    - "kibanaserver"
+agentwatch_writer:
+  reserved: false
+  users:
+    - "agentwatch_writer"

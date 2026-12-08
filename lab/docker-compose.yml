@@ -1,0 +1,108 @@
+---
+# AgentWatch M3 lab: OpenSearch, OpenSearch Dashboards and Vector.
+#
+# Start it with `make lab-up` from the repository root, which runs
+# `agentwatch lab init` (passwords, certificates, users) and
+# `agentwatch lab setup` (index template, dashboards) in the right order.
+# See docs/lab.md. Every port is bound to 127.0.0.1 only.
+#
+# Images are pinned by multi-arch index digest (linux/amd64 and linux/arm64);
+# update them with the procedure in docs/lab.md#updating-the-images.
+name: agentwatch-lab
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  opensearch:
+    <<: *hardening
+    # opensearchproject/opensearch:3.10.1
+    image: opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
+    environment:
+      # The lab's own security configuration is mounted below; never install
+      # the demo configuration (public certificate keys, demo users).
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+      - ./opensearch/opensearch.yml:/usr/share/opensearch/config/opensearch.yml:ro
+      - ./.state/certs/root-ca.pem:/usr/share/opensearch/config/certs/root-ca.pem:ro
+      - ./.state/certs/node.pem:/usr/share/opensearch/config/certs/node.pem:ro
+      - ./.state/certs/node-key.pem:/usr/share/opensearch/config/certs/node-key.pem:ro
+      - ./opensearch/security/action_groups.yml:/usr/share/opensearch/config/opensearch-security/action_groups.yml:ro
+      - ./opensearch/security/allowlist.yml:/usr/share/opensearch/config/opensearch-security/allowlist.yml:ro
+      - ./opensearch/security/audit.yml:/usr/share/opensearch/config/opensearch-security/audit.yml:ro
+      - ./opensearch/security/config.yml:/usr/share/opensearch/config/opensearch-security/config.yml:ro
+      - ./opensearch/security/nodes_dn.yml:/usr/share/opensearch/config/opensearch-security/nodes_dn.yml:ro
+      - ./opensearch/security/roles.yml:/usr/share/opensearch/config/opensearch-security/roles.yml:ro
+      - ./opensearch/security/roles_mapping.yml:/usr/share/opensearch/config/opensearch-security/roles_mapping.yml:ro
+      - ./opensearch/security/tenants.yml:/usr/share/opensearch/config/opensearch-security/tenants.yml:ro
+      - ./.state/security/internal_users.yml:/usr/share/opensearch/config/opensearch-security/internal_users.yml:ro
+    ports:
+      - "127.0.0.1:9200:9200"
+    healthcheck:
+      # 401 means TLS is up and the security index is initialised (503 before).
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(curl -s -o /dev/null -w '%{http_code}'
+          --cacert /usr/share/opensearch/config/certs/root-ca.pem
+          https://localhost:9200/)" = 401
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  opensearch-dashboards:
+    <<: *hardening
+    # opensearchproject/opensearch-dashboards:3.10.0
+    image: "opensearchproject/opensearch-dashboards\
+      @sha256:90e839fc7fb3ac80fbe87b0a08fe378ed9b7cb52fcbafa08840915f2b152bcf1"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    environment:
+      OPENSEARCH_KIBANASERVER_PASSWORD: ${OPENSEARCH_KIBANASERVER_PASSWORD:?run agentwatch lab init}
+    volumes:
+      - ./dashboards/opensearch_dashboards.yml:/usr/share/opensearch-dashboards/config/opensearch_dashboards.yml:ro
+      - ./.state/certs/root-ca.pem:/usr/share/opensearch-dashboards/config/certs/root-ca.pem:ro
+    ports:
+      - "127.0.0.1:5601:5601"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -s -o /dev/null -w '%{http_code}' http://localhost:5601/api/status
+          | grep -qE '^(200|401)$$'
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  vector:
+    <<: *hardening
+    # timberio/vector:0.63.0-distroless-libc
+    image: timberio/vector@sha256:5f46b23416108245581f8b87550ca1c1b23be78fb7dac9c4f51207ad03afc904
+    # Started by `make lab-up` only after `agentwatch lab setup` has installed
+    # the index template, so no index is ever created with dynamic mappings.
+    profiles: [ingest]
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    # Runs as the host user so it can read the 0600 event logs in
+    # ~/.agentwatch; `make` sets LAB_UID and LAB_GID from `id -u` / `id -g`.
+    user: "${LAB_UID:?set by make}:${LAB_GID:?set by make}"
+    read_only: true
+    cap_drop: [ALL]
+    command: ["--config", "/etc/vector/vector.yaml"]
+    volumes:
+      - ./vector/vector.yaml:/etc/vector/vector.yaml:ro
+      - ./.state/secrets/vector:/run/secrets/agentwatch:ro
+      - ./.state/certs/root-ca.pem:/etc/vector/certs/root-ca.pem:ro
+      - ./.state/vector:/var/lib/vector
+      - ${AGENTWATCH_LOG_DIR:?set by make}:/data:ro
+
+volumes:
+  opensearch-data:

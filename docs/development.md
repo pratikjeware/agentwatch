@@ -25,6 +25,8 @@ uv run deptry .
 uv run agentwatch backlog validate
 uv run agentwatch backlog docs --check
 uv run agentwatch schema export --check
+uv run agentwatch lab template --check
+uv run agentwatch lab dashboards --check
 uv run pytest -q --cov --cov-fail-under=95
 uv run bandit -c pyproject.toml -r collector -ll
 uvx --from semgrep==1.188.0 semgrep scan --config p/python --error --metrics off collector scripts
@@ -50,6 +52,10 @@ Or run everything pre-commit knows about with
 | `collector/agentwatch/data/lineage.yaml` | Agent, MCP, quiet-process and sensitive-path signatures |
 | `schema/agentwatch_event.schema.json` | Generated event JSON Schema (do not edit by hand) |
 | `lab/tetragon/` | Tetragon TracingPolicies for the Linux lab VM |
+| `lab/docker-compose.yml`, `lab/opensearch/`, `lab/dashboards/`, `lab/vector/` | M3 search lab ([search lab](lab.md)); `index-template.json` and `agentwatch-dashboards.ndjson` are generated |
+| `collector/agentwatch/lab/` | Lab logic: template and dashboard generation, init, client, replay, setup |
+| `tests/e2e/` | End-to-end tests against a running lab (not collected by default) |
+| `Makefile` | `make lab-*` targets |
 | `examples/` | Small synthetic sensor captures used by the docs and tests |
 | `scripts/` | Repository automation (`file_backlog_issues.sh`) |
 | `tests/` | pytest suite |
@@ -188,3 +194,43 @@ and list the pattern in `docs/configuration.md`.
 Write an ADR in `docs/decisions/` for any non-trivial choice, and add it to the
 `nav` in `mkdocs.yml`. See
 [ADR 0001](decisions/0001-record-architecture-decisions.md) for the format.
+
+## The search lab
+
+### Running the end-to-end tests
+
+`tests/e2e` is skipped by the default `pytest` run (`norecursedirs`) because
+it needs Docker. CI's `lab` job runs it on every push; locally:
+
+```bash
+export AGENTWATCH_LOG_DIR=/tmp/aw-e2e
+make lab-reset lab-up
+cp examples/claude-hooks-session.ndjson "$AGENTWATCH_LOG_DIR/hooks.ndjson"
+make lab-demo
+uv run pytest -q tests/e2e
+```
+
+They check that Vector ships a log, that replay and Vector store each event
+once, that bad lines reach the dead-letter index, that the strict mapping
+rejects unknown fields, that the writer cannot read, that demo credentials are
+refused, and that the dashboard is installed.
+
+### Adding a schema field
+
+1. Add the field to the models in `agentwatch/schema.py` and run
+   `uv run agentwatch schema export`.
+2. Run `uv run agentwatch lab template`. If the field is free text or an IP
+   address, add it to `TEXT_FIELDS` or `IP_FIELDS` in
+   `agentwatch/lab/mapping.py` first.
+3. On a running lab, `uv run agentwatch lab setup` installs the new template;
+   it applies to indices created from then on (the next day's index, or after
+   `make lab-reset`).
+
+### Adding a dashboard panel
+
+1. Add a `Panel` to `PANELS` in `agentwatch/lab/dashboards.py` (ids are
+   stable saved-object ids; use a new `aw-...` id).
+2. `uv run agentwatch lab dashboards` regenerates the saved objects and fails
+   if the panel uses a field that is not mapped as aggregatable.
+3. `uv run agentwatch lab setup` imports it into a running lab; look at it,
+   then commit the regenerated `lab/dashboards/agentwatch-dashboards.ndjson`.
