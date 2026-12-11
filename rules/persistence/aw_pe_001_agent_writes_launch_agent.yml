@@ -1,0 +1,39 @@
+---
+title: AI Agent Writes a LaunchAgent or LaunchDaemon
+id: 93c3e648-ae0c-523d-8f0b-fccb7f9f289b
+name: AW-PE-001
+status: experimental
+description: >-
+  A process in agent lineage created or wrote a property list in a LaunchAgents or LaunchDaemons
+  folder, or moved one there. launchd starts these at login or boot, which gives a hijacked
+  agent persistence on macOS.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1543.001'
+  - 'attack.t1543.004'
+  - 'atlas.aml.t0053'
+  - 'owasp.asi02-2026'
+logsource:
+  product: agentwatch
+  category: file_event
+detection:
+  agent_context:
+    agent.name|exists: true
+  plist_write:
+    file.operation: [write, create]
+    file.path|contains:
+      - '/Library/LaunchAgents/'
+      - '/Library/LaunchDaemons/'
+    file.path|endswith: '.plist'
+  plist_moved_in:
+    file.operation: 'rename'
+    file.target_path|contains:
+      - '/Library/LaunchAgents/'
+      - '/Library/LaunchDaemons/'
+  condition: agent_context and (plist_write or plist_moved_in)
+falsepositives:
+  - 'The user asked the agent to set up a background service for a development tool'
+level: high
+tuning:
+  - 'None; a new launch item written by an agent should always be reviewed.'

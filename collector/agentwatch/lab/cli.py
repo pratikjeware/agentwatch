@@ -34,6 +34,7 @@ from agentwatch.lab.setup import (
     check_cluster,
     import_saved_objects,
     index_counts,
+    install_monitors,
     non_strict_indices,
     put_index_templates,
     set_default_index_pattern,
@@ -46,6 +47,7 @@ DEFAULT_LAB_DIR = Path("lab")
 DEFAULT_SCHEMA = Path("schema/agentwatch_event.schema.json")
 TEMPLATE_FILE = Path("opensearch/index-template.json")
 DASHBOARDS_FILE = Path("dashboards/agentwatch-dashboards.ndjson")
+MONITORS_DIR = Path("monitors")
 COMPOSE_FILE = Path("docker-compose.yml")
 
 _LAB_ERRORS = (
@@ -100,6 +102,21 @@ def _opensearch(settings: LabSettings, lab_dir: Path, user: str) -> ApiClient:
     return ApiClient(settings.opensearch_url, user, password, transport)
 
 
+def admin_client(lab_dir: Path) -> ApiClient:
+    """Return an OpenSearch client for the lab's ``admin`` user.
+
+    Args:
+        lab_dir: The lab directory of the checkout.
+
+    Returns:
+        A client that verifies TLS with the lab CA.
+
+    Raises:
+        LabInitError: If ``lab/.env`` lacks the passwords.
+    """
+    return _opensearch(_settings(lab_dir), lab_dir, "admin")
+
+
 def _dashboards(settings: LabSettings) -> ApiClient:
     return ApiClient(
         settings.dashboards_url,
@@ -139,7 +156,7 @@ def lab_init(lab_dir: LabDirOption = DEFAULT_LAB_DIR) -> None:
 
 @lab_app.command("setup")
 def lab_setup(lab_dir: LabDirOption = DEFAULT_LAB_DIR) -> None:
-    """Install the index template and import the dashboards into a running lab.
+    """Install the index template, dashboards and detection monitors into a running lab.
 
     Run it after OpenSearch and Dashboards are healthy and before Vector
     starts; `make lab-up` does this for you.
@@ -163,7 +180,22 @@ def lab_setup(lab_dir: LabDirOption = DEFAULT_LAB_DIR) -> None:
         dashboards = _dashboards(settings)
         result = import_saved_objects(dashboards, (lab_dir / DASHBOARDS_FILE).read_bytes())
         set_default_index_pattern(dashboards)
-    typer.echo(f"lab setup: cluster {status}, template installed, {result.imported} objects")
+        monitors = install_monitors(opensearch, _load_monitors(lab_dir / MONITORS_DIR))
+    typer.echo(
+        f"lab setup: cluster {status}, template installed, {result.imported} objects, "
+        f"{monitors.created + monitors.updated} monitors"
+    )
+
+
+def _load_monitors(directory: Path) -> list[dict[str, Any]]:
+    monitors = []
+    for path in sorted(directory.glob("*.json")):
+        try:
+            monitors.append(json.loads(read_text_bounded(path)))
+        except json.JSONDecodeError as exc:
+            msg = f"{path}: not JSON: {exc}; run `agentwatch rules monitors`"
+            raise LabSetupError(msg) from exc
+    return monitors
 
 
 @lab_app.command("replay")

@@ -1,0 +1,43 @@
+---
+title: 'Base: Agent Dumps Its Environment'
+id: ce09765a-5973-54ba-a369-9d276f5d2b01
+name: aw_base_environment_dump
+status: experimental
+description: >-
+  Building block for AW-CA-005: the agent printed its whole environment (env, printenv, export
+  -p, declare -x, set) or read /proc/<pid>/environ. Environment variables hold API keys and
+  tokens.
+author: Pratik Jeware
+date: 2026-12-08
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  bare_dump:
+    process.command_line:
+      - 'env'
+      - 'printenv'
+      - '/usr/bin/env'
+      - '/usr/bin/printenv'
+      - 'export'
+      - 'export -p'
+      - 'declare -x'
+      - 'declare -p'
+      - 'set'
+  piped_dump:
+    process.command_line|contains:
+      - 'env |'
+      - 'env|'
+      - 'env >'
+      - 'printenv |'
+      - 'printenv >'
+  proc_environ:
+    process.command_line|contains|all:
+      - '/proc/'
+      - '/environ'
+  condition: agent_context and (bare_dump or piped_dump or proc_environ)
+falsepositives:
+  - 'Debugging a build that depends on environment variables'
+level: informational

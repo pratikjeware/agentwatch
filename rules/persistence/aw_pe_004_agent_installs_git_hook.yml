@@ -1,0 +1,37 @@
+---
+title: AI Agent Installs a git Hook
+id: e3e7003c-2669-5222-8d58-2dcea419a143
+name: AW-PE-004
+status: experimental
+description: >-
+  A process in agent lineage created or wrote a file in a repository's .git/hooks folder (other
+  than the shipped .sample files). git runs hooks on commit, checkout and push, so a planted
+  hook runs again every time the developer uses git, long after the agent session ends.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1546'
+  - 'atlas.aml.t0142'
+  - 'owasp.asi02-2026'
+logsource:
+  product: agentwatch
+  category: file_event
+detection:
+  agent_context:
+    agent.name|exists: true
+  git_hook:
+    file.operation: [write, create]
+    file.path|contains: '/.git/hooks/'
+  git_hook_moved_in:
+    file.operation: 'rename'
+    file.target_path|contains: '/.git/hooks/'
+  filter_sample:
+    file.path|endswith: '.sample'
+  condition: agent_context and (git_hook or git_hook_moved_in) and not filter_sample
+falsepositives:
+  - 'pre-commit install, husky or lefthook run by the agent to set up a project''s hooks'
+level: medium
+tuning:
+  - >-
+    Compare the hook body with the project's hook manager configuration; allow-list the manager by
+    full command line.

@@ -132,6 +132,38 @@ Top-level key `rules`: a non-empty list of rules. Unknown keys are rejected.
 | `attack` | list of string | yes, non-empty | ATT&CK IDs present in the catalogue |
 | `atlas` | list of string | yes, non-empty | ATLAS IDs present in the catalogue |
 | `owasp` | list of string | no (default empty) | `LLMnn:2026` or `ASInn:2026` IDs present in the catalogue |
+| `deferred` | string | no | Why the rule is not implemented yet; `agentwatch rules validate` fails if an implemented rule keeps it, or an unimplemented rule lacks it |
+
+## Detection rules (`rules/`, `.sigma-validation.yml`)
+
+Rule files are Sigma YAML; the conventions `agentwatch rules validate`
+enforces are in [development](development.md#adding-a-rule) and
+[ADR 0018](decisions/0018-rule-test-harness-and-metadata.md). AgentWatch adds
+one custom attribute:
+
+| Attribute | Type | Effect |
+|---|---|---|
+| `tuning` | list of string | Tuning advice, shown on the rule's reference page |
+
+`.sigma-validation.yml` configures `sigma check`: all validators except
+`attacktag`, `d3_fendtag` and `namespace_tag`, and two per-rule
+`escaped_wildcard` exclusions, each explained in the file.
+
+The pySigma pipelines take no settings. The SQLite engine compares strings
+case-insensitively, uses `@timestamp` as the correlation time field, and runs
+correlations with the backend's runtime.
+
+## Scheduled analytics (`agentwatch analytics run`)
+
+| Setting | Default | Effect |
+|---|---|---|
+| `--window` | `1h` | Detection window |
+| `--baseline` | `30d` | Baseline window before it |
+| Page size | 1,000 events | `search_after` page when reading OpenSearch |
+| Events per analytic run | 200,000 | Above this the run fails and asks for a shorter baseline |
+
+Reading the lab uses the `admin` credentials and CA from `lab/.env` and
+`lab/.state/certs` ([search lab settings](#search-lab-labenv)).
 
 ## `mappings/*.yaml` (catalogue files)
 
@@ -198,6 +230,10 @@ Generated state under `lab/.state/` (git-ignored, removed by `make lab-reset`):
 | One `_bulk` request (`lab replay`) | 500 events or 5 MiB | |
 | Lab API responses | 64 MiB, 60 s timeout | |
 | Lineage | 65,536 processes, 64 parent hops, 8 command layers | Bounded memory and work per event |
+| Rule file | 256 KiB | Hand-written YAML |
+| Test log (`rules test`) | 1 MiB per file | Test logs are a few lines |
+| Event file (`rules scan`, `analytics run FILE`) | 256 MiB per file | As for `lab replay` |
+| Events per rule evaluation (SQLite engine) | 100,000 | In-memory table per evaluation |
 
 YAML is always parsed with the safe loader, so tags such as
 `!!python/object` are rejected.

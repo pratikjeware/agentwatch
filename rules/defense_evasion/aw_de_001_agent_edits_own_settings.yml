@@ -1,0 +1,44 @@
+---
+title: AI Agent Edits Its Own Permission or Settings File
+id: 334edc82-0db5-55da-8364-0dd6abe4db22
+name: AW-DE-001
+status: experimental
+description: >-
+  A process in agent lineage wrote to a Claude Code settings file (.claude/settings.json,
+  .claude/settings.local.json, ~/.claude/settings.json). These files hold the agent's permission
+  rules and hooks; an agent that edits them can grant itself new powers or switch off
+  AgentWatch's hook logger.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1685'
+  - 'atlas.aml.t0081'
+  - 'owasp.asi03-2026'
+  - 'owasp.llm03-2026'
+logsource:
+  product: agentwatch
+  category: file_event
+detection:
+  agent_context:
+    agent.name|exists: true
+  settings_file:
+    file.operation: [write, create]
+    file.path|endswith:
+      - '/.claude/settings.json'
+      - '/.claude/settings.local.json'
+  settings_file_moved_in:
+    file.operation: 'rename'
+    file.target_path|endswith:
+      - '/.claude/settings.json'
+      - '/.claude/settings.local.json'
+  condition: agent_context and (settings_file or settings_file_moved_in)
+falsepositives:
+  - >-
+    Claude Code itself writes settings.local.json when the user answers a permission prompt with
+    'don't ask again'
+  - 'The user asked the agent to change its settings'
+level: high
+tuning:
+  - >-
+    Correlate with AW-DE-002 and with Write or Edit tool calls on the same file to separate tool
+    edits from the user's own approvals.

@@ -103,13 +103,14 @@ rules:
   - id: AW-EX-001
     title: Agent sends data to a known exfiltration or webhook service
     category: exfiltration
-    logsource: network_connection
+    logsource: process_creation
     kind: single_event
     level: high
     logic: >-
-      destination.domain in the curated list (webhook.site, requestbin,
-      pastebin, transfer.sh, ngrok, *.trycloudflare.com, Discord webhooks,
-      the Telegram bot API) for a process in agent lineage.
+      Command line in agent lineage (sensor exec or Bash tool call) names a
+      service in the curated list (webhook.site, requestbin, pastebin,
+      transfer.sh, ngrok, *.trycloudflare.com, Discord webhooks, the Telegram
+      bot API). No source fills destination.domain yet (ADR 0019).
     data_sources: [eslogger, tetragon, claude_hooks]
     attack: [T1567.004, T1567]
     atlas: [AML.T0086, AML.T0025]
@@ -172,6 +173,10 @@ rules:
     attack: [T1071.004, T1048]
     atlas: [AML.T0025]
     owasp: [ASI02:2026, LLM02:2026]
+    deferred: >-
+      No AgentWatch source records DNS queries yet (eslogger has no DNS
+      events; the M1 Tetragon policies trace file opens and TCP connects).
+      Needs a DNS sensor and schema fields first.
 
   - id: AW-EX-006
     title: Credential file read followed by outbound connection in one agent session
@@ -327,8 +332,9 @@ rules:
     level: high
     logic: >-
       File write to ~/.claude.json, .mcp.json, ~/.cursor/mcp.json or
-      claude_desktop_config.json, in agent lineage, where the mcpServers set
-      grows compared with the previous snapshot.
+      claude_desktop_config.json, in agent lineage, excluding the agent root
+      rewriting its own ~/.claude.json. Comparing the mcpServers set with the
+      previous snapshot needs a config diff source (ADR 0019).
     data_sources: [eslogger, tetragon, claude_hooks]
     attack: [T1546]
     atlas: [AML.T0081, AML.T0010.005]
@@ -441,11 +447,12 @@ rules:
     title: MCP tool name shadowing across servers
     category: mcp
     logsource: mcp
-    kind: scheduled
+    kind: correlation
     level: medium
     logic: >-
       Two or more MCP servers loaded in the same agent session expose a tool
-      with the same name (scheduled aggregation over tools/list events).
+      with the same name within 24 hours (Sigma value_count correlation over
+      tools/list events, ADR 0019).
     data_sources: [mcp_tap]
     attack: [T1036]
     atlas: [AML.T0074, AML.T0110.000]
@@ -458,9 +465,9 @@ rules:
     kind: single_event
     level: medium
     logic: >-
-      MCP server process whose executable or working directory is under /tmp,
-      /private/tmp, /var/folders or ~/Downloads, or that is launched with
-      npx -y of an unpinned package.
+      MCP server process whose executable or script is under /tmp,
+      /private/tmp, /var/folders, /dev/shm or ~/Downloads. The unpinned
+      npx -y check needs version parsing and is left to M6 (ADR 0019).
     data_sources: [eslogger, tetragon, mcp_tap]
     attack: [T1204.002, T1195.002]
     atlas: [AML.T0011.002, AML.T0010.005]
@@ -474,9 +481,10 @@ rules:
     kind: correlation
     level: high
     logic: >-
-      WebFetch, or Read of a file outside the project, followed by a Bash call
-      matching a sensitive pattern within N tool calls of the same
-      agent.session_id (sequence correlation).
+      WebFetch, WebSearch or an MCP fetch or browser tool result, followed
+      within 5 minutes by a command matching a sensitive pattern in the same
+      agent.session_id (Sigma temporal_ordered correlation; time stands in
+      for "N tool calls", ADR 0019).
     data_sources: [claude_hooks]
     attack: [T1059]
     atlas: [AML.T0051.001, AML.T0053]
@@ -489,8 +497,9 @@ rules:
     kind: single_event
     level: medium
     logic: >-
-      tool.input.file_path (or path) is not under the session cwd AND matches
-      the sensitive-path list.
+      tool.input.file_path (or path) of a file tool matches the
+      sensitive-path list (the "not under the session cwd" comparison is not
+      portable across backends, ADR 0019).
     data_sources: [claude_hooks]
     attack: [T1005, T1083]
     atlas: [AML.T0037]
@@ -499,7 +508,7 @@ rules:
   - id: AW-AG-003
     title: Agent runs a destructive command
     category: agent_behavior
-    logsource: agent_tool
+    logsource: process_creation
     kind: single_event
     level: high
     logic: >-
@@ -514,12 +523,12 @@ rules:
     title: Burst of agent tool calls (possible runaway agent)
     category: agent_behavior
     logsource: agent_tool
-    kind: scheduled
+    kind: correlation
     level: low
     logic: >-
-      More than a configurable threshold of tool calls per minute for one
-      agent.session_id (scheduled threshold; default chosen in M6 from the
-      benign baseline).
+      60 or more tool calls within one minute for one agent.session_id
+      (Sigma event_count correlation; the provisional threshold is set from
+      the benign baseline in M6).
     data_sources: [claude_hooks]
     attack: [T1496]
     atlas: [AML.T0034.002]

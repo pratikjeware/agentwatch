@@ -1,0 +1,60 @@
+---
+title: MCP Server Spawns a Shell Interpreter
+id: 75fdef66-1ab8-5a5a-8601-b3976b8e3064
+name: AW-EXE-004
+status: experimental
+description: >-
+  A process that belongs to an MCP server started a shell or an inline interpreter (sh, bash,
+  zsh, python -c, node -e). Most MCP servers never need a shell; one that starts one may be
+  running an attacker's payload on start-up or through a tool call.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1059'
+  - 'atlas.aml.t0110.001'
+  - 'atlas.aml.t0050'
+  - 'owasp.asi04-2026'
+  - 'owasp.asi05-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  sensor_exec:
+    event.action: 'exec'
+  mcp_server:
+    agent.mcp_server|exists: true
+  shell:
+    process.name:
+      - 'sh'
+      - 'bash'
+      - 'zsh'
+      - 'dash'
+      - 'ksh'
+      - 'fish'
+  inline_interpreter_name:
+    process.name|startswith:
+      - 'python'
+      - 'node'
+      - 'perl'
+      - 'ruby'
+  inline_code:
+    process.command_line|contains:
+      - ' -c '
+      - ' -e '
+  filter_launcher:
+    process.parent.name:
+      - 'claude'
+      - 'Claude'
+      - 'Cursor'
+      - 'cursor'
+      - 'codex'
+      - 'gemini'
+  condition: >-
+    sensor_exec and mcp_server and (shell or (inline_interpreter_name and inline_code)) and not
+    filter_launcher
+falsepositives:
+  - 'MCP servers whose purpose is running commands (a shell or terminal server)'
+  - 'Servers that shell out to git or a build tool through sh -c'
+level: high
+tuning:
+  - 'Exclude a command-runner server by agent.mcp_server name, never by process name.'

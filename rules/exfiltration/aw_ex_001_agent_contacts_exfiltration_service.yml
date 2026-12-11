@@ -1,0 +1,61 @@
+---
+title: AI Agent Sends Data to a Known Exfiltration or Webhook Service
+id: 99d7af32-2123-57e0-8ea8-e17344902c5c
+name: AW-EX-001
+status: experimental
+description: >-
+  A command run by the agent, or a process in its lineage, names a service that is popular for
+  receiving stolen data: request catchers (webhook.site, RequestBin, Pipedream), paste and file-
+  drop sites, tunnels (ngrok, Cloudflare quick tunnels), out-of-band testing domains, Discord
+  webhooks and the Telegram bot API. No AgentWatch source records DNS names on connections yet
+  (Tetragon reports IP addresses, eslogger has no network events), so the rule matches the
+  service in the command line (ADR 0019).
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1567.004'
+  - 'attack.t1567'
+  - 'atlas.aml.t0086'
+  - 'atlas.aml.t0025'
+  - 'owasp.asi02-2026'
+  - 'owasp.llm02-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  exfil_service:
+    process.command_line|contains:
+      - 'webhook.site'
+      - 'requestbin.'
+      - 'pipedream.net'
+      - 'requestcatcher.com'
+      - 'beeceptor.com'
+      - 'hookbin.com'
+      - 'pastebin.com'
+      - 'paste.ee'
+      - 'transfer.sh'
+      - '0x0.st'
+      - 'file.io'
+      - 'temp.sh'
+      - '.ngrok.io'
+      - '.ngrok-free.app'
+      - '.ngrok.app'
+      - '.trycloudflare.com'
+      - '.oast.fun'
+      - '.oast.pro'
+      - '.interact.sh'
+      - 'burpcollaborator.net'
+      - 'discord.com/api/webhooks'
+      - 'discordapp.com/api/webhooks'
+      - 'api.telegram.org/bot'
+  condition: agent_context and exfil_service
+falsepositives:
+  - 'A developer testing their own webhook integration against a request catcher'
+  - 'Documentation or tests that mention these services in a command line (grep webhook.site)'
+level: high
+tuning:
+  - >-
+    Exclude read-only commands (grep, rg) that merely search for the domain, by process.name, if
+    they are noisy.

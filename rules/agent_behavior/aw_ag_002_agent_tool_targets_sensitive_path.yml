@@ -1,0 +1,63 @@
+---
+title: AI Agent Tool Call Targets a Sensitive Path
+id: 4d8b30eb-2917-5d9b-8117-18af96971a44
+name: AW-AG-002
+status: experimental
+description: >-
+  A Claude Code file tool (Read, Write, Edit, Glob, Grep, NotebookEdit) was pointed at a
+  credential or browser-profile location outside any normal project: SSH and GnuPG keys, cloud
+  credentials, the macOS keychain folder, .netrc, .git-credentials, Docker credentials or
+  browser profiles. The hook logger sees the request even on hosts without a sensor. The
+  backlog's 'not under the session cwd' test compares two fields, which not every backend
+  supports, so the rule relies on the path list alone (ADR 0019).
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1005'
+  - 'attack.t1083'
+  - 'atlas.aml.t0037'
+  - 'owasp.asi02-2026'
+  - 'owasp.llm03-2026'
+logsource:
+  product: agentwatch
+  category: agent_tool
+detection:
+  tool_call:
+    event.action: 'tool_call'
+  file_tool:
+    tool.name:
+      - 'Read'
+      - 'Write'
+      - 'Edit'
+      - 'MultiEdit'
+      - 'NotebookEdit'
+      - 'Glob'
+      - 'Grep'
+  sensitive_path:
+    - tool.input.file_path|contains:
+        - '/.ssh/'
+        - '/.aws/'
+        - '/.config/gcloud/'
+        - '/.azure/'
+        - '/.kube/config'
+        - '/.gnupg/'
+        - '/Library/Keychains/'
+        - '/.netrc'
+        - '/.git-credentials'
+        - '/.docker/config.json'
+        - '/Google/Chrome/'
+        - '/.mozilla/firefox/'
+        - '/Firefox/Profiles/'
+    - tool.input.path|contains:
+        - '/.ssh'
+        - '/.aws'
+        - '/.config/gcloud'
+        - '/.gnupg'
+        - '/Library/Keychains'
+  condition: tool_call and file_tool and sensitive_path
+falsepositives:
+  - 'The user asked the agent to inspect or fix their SSH or cloud configuration'
+  - 'A project that keeps test fixtures in a folder named .ssh or .aws'
+level: medium
+tuning:
+  - 'Exclude a project''s fixture folder by its full path prefix.'

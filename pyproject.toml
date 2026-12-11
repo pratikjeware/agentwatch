@@ -17,6 +17,9 @@ dependencies = [
     "psutil>=7.2,<8",
     "pydantic>=2.14,<3",
     "pydantic-settings>=2.16,<3",
+    "pysigma>=2.4.0,<3",
+    "pysigma-backend-elasticsearch>=2.2.0,<3",
+    "pysigma-backend-sqlite>=2.3.0,<3",
     "pyyaml>=6.0.4,<7",
     "typer>=0.29,<1",
 ]
@@ -33,9 +36,11 @@ dev = [
     "mypy>=2.4.1",
     "pip-audit>=2.10.1",
     "pre-commit>=4.7.0",
+    "pysigma-backend-splunk>=3.1.0,<4",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "sigma-cli>=4.1.2,<5",
     "types-jsonschema>=4.26.0.20261006",
     "types-psutil>=7.2.2.20261122",
     "types-pyyaml>=6.0.12.20261122",
@@ -94,6 +99,10 @@ strict = true
 mypy_path = "collector"
 packages = ["agentwatch"]
 plugins = ["pydantic.mypy"]
+# pysigma-backend-sqlite 2.3.0 ships sqliteBackend.__init__, runtime.execute_plan and
+# runtime.ensure_fields without annotations; calls into it are checked at our wrapper
+# (engine.py types every value it takes back). Upstream typing gap: issue #43.
+untyped_calls_exclude = ["sigma.backends.sqlite"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

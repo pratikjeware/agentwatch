@@ -1,0 +1,100 @@
+{
+  "enabled": true,
+  "inputs": [
+    {
+      "search": {
+        "indices": [
+          "agentwatch-events-*"
+        ],
+        "query": {
+          "aggregations": {
+            "composite_agg": {
+              "aggs": {
+                "distinct": {
+                  "cardinality": {
+                    "field": "mcp.server"
+                  }
+                }
+              },
+              "composite": {
+                "size": 500,
+                "sources": [
+                  {
+                    "agent.session_id": {
+                      "terms": {
+                        "field": "agent.session_id"
+                      }
+                    }
+                  },
+                  {
+                    "mcp.tool_name": {
+                      "terms": {
+                        "field": "mcp.tool_name"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "query": {
+            "bool": {
+              "filter": [
+                {
+                  "range": {
+                    "@timestamp": {
+                      "format": "epoch_millis",
+                      "gte": "{{period_end}}||-86460s",
+                      "lte": "{{period_end}}"
+                    }
+                  }
+                },
+                {
+                  "bool": {
+                    "minimum_should_match": 1,
+                    "should": [
+                      {
+                        "query_string": {
+                          "query": "event.category:mcp AND (event.action:tools_list AND _exists_:mcp.tool_name)"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "size": 0
+        }
+      }
+    }
+  ],
+  "monitor_type": "bucket_level_monitor",
+  "name": "AW-MCP-003 MCP Tool Name Shadowing Across Servers",
+  "schedule": {
+    "period": {
+      "interval": 1,
+      "unit": "MINUTES"
+    }
+  },
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "actions": [],
+        "condition": {
+          "buckets_path": {
+            "distinct": "distinct"
+          },
+          "parent_bucket_path": "composite_agg",
+          "script": {
+            "lang": "painless",
+            "source": "params.distinct >= 2"
+          }
+        },
+        "name": "AW-MCP-003 fired",
+        "severity": "3"
+      }
+    }
+  ],
+  "type": "monitor"
+}

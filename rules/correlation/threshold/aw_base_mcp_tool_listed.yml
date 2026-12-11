@@ -1,0 +1,22 @@
+---
+title: 'Base: MCP Server Lists a Tool'
+id: 6517f7b5-6cea-5492-9991-e18e55f3ea31
+name: aw_base_mcp_tool_listed
+status: experimental
+description: >-
+  Building block for AW-MCP-003: one tool advertised in an MCP tools/list result (mcp-tap writes
+  one event per tool).
+author: Pratik Jeware
+date: 2026-12-08
+logsource:
+  product: agentwatch
+  category: mcp
+detection:
+  tools_list:
+    event.action: 'tools_list'
+  named_tool:
+    mcp.tool_name|exists: true
+  condition: tools_list and named_tool
+falsepositives:
+  - 'Every tool listing; only meaningful inside a correlation'
+level: informational

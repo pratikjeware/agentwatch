@@ -1,8 +1,8 @@
 # Evaluation
 
-AgentWatch's results are measured with the metrics in README section 11. M0
-produces no detection results yet; this page defines the metrics and records
-how to reproduce the numbers that M0 does report.
+AgentWatch's results are measured with the metrics in README section 11. This
+page defines the metrics and records how to reproduce every number the
+milestones report. M4 reports the first detection numbers.
 
 ## Metric definitions
 
@@ -18,9 +18,16 @@ how to reproduce the numbers that M0 does report.
 
 ## Datasets
 
-No datasets are used in M0. Benign baselines (M6) and attack scenarios (M5)
-will be recorded in the lab; their source, licence and labelling method will be
-documented here when they exist.
+| Dataset | Source | Licence | Labelling |
+|---|---|---|---|
+| Rule test logs, `tests/logs/` (M4) | Synthetic events written for this project, one directory per rule; every line validates against the event schema | Project licence | By construction: `positive_*` files must raise the rule, `negative_*` files hold the closest benign activity and must not |
+| Example sessions, `examples/` (M1, M2) | Small sensor captures and agent-native logs recorded or written for the docs | Project licence | None; used for demos and as an unlabelled scan target |
+
+Benign baselines (M6) and attack scenarios (M5) will be recorded in the lab;
+their source, licence and labelling method will be documented here when they
+exist. The test logs prove that each rule does what it says on the cases its
+author thought of; they are not a measure of real-world detection or
+false-positive rates.
 
 ## M0 numbers and how to reproduce them
 
@@ -46,3 +53,25 @@ Engine 29.9.3) with OpenSearch 3.10.1, Dashboards 3.10.0 and Vector 0.63.0.
 The ingest latency is the first part of "mean time to alert": it covers
 Vector noticing the new line, its one-second batch, and OpenSearch's
 one-second refresh. Rule evaluation (M4) adds to it.
+
+## M4 numbers and how to reproduce them
+
+Measured on 2026-12-08 with pySigma 2.4.0 and the backends in
+[ADR 0017](decisions/0017-sigma-toolchain-and-pipeline.md); OpenSearch
+numbers on the M3 lab (OpenSearch 3.10.1).
+
+| Number | Value | Command |
+|---|---|---|
+| Rules shipped | 34 of 35 planned: 32 Sigma rules (27 single-event, 5 correlations) and 2 scheduled analytics; AW-EX-005 deferred | `uv run agentwatch rules validate` |
+| Correlation base rules | 7 | Same |
+| Rule test coverage | 100%: 41 of 41 rules, base rules and analytics have positive and negative logs | `uv run agentwatch rules test` |
+| Test logs passing (SQLite harness) | 168 of 168 (82 positive, 86 negative) | `uv run agentwatch rules test` or `uv run pytest -q tests/test_rules.py` |
+| Test logs passing in OpenSearch | 162 of 162: 144 Lucene query checks (single-event and base rules) and 18 monitor dry runs (correlations); the 6 analytic logs run only in the harness | `uv run pytest -q tests/e2e/test_monitors_e2e.py` on a running lab |
+| Backends supported | 4 (Lucene for OpenSearch and Elasticsearch, ES\|QL, Splunk SPL, SQLite) with 0 conversion errors | `bash scripts/convert_all.sh` |
+| ATLAS techniques covered | 24 distinct (target ≥ 8) | Backlog entries without `deferred`, from `backlog/rules.yaml` |
+| ATT&CK techniques covered | 37 distinct | Same |
+| Harness run time | under 1 s for all 168 logs | `time uv run agentwatch rules test` |
+
+Every rule's reference page lists its test logs; the
+[rule index](rules/index.md) has the count of positive and negative logs per
+rule.

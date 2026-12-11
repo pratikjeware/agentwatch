@@ -8,6 +8,9 @@ Commands:
 * ``hook claude-code`` (M2): log one Claude Code hook event (run by Claude Code).
 * ``tap`` (M2): proxy a stdio MCP server and log its JSON-RPC traffic.
 * ``lab`` (M3): set up the OpenSearch lab and replay event files into it.
+* ``rules`` (M4): validate, test, scan with and document the Sigma rules, and
+  generate the OpenSearch monitors of the correlation rules.
+* ``analytics`` (M4): run the scheduled first-seen analytics.
 * ``backlog`` (M0): validate the detection backlog, render its docs page, and
   render GitHub issue payloads.
 * ``mappings`` (M0): rebuild the pinned ATT&CK/ATLAS catalogue from upstream data.
@@ -37,6 +40,7 @@ from agentwatch.backlog import BacklogError, Rule, load_backlog, parse_backlog_f
 from agentwatch.catalog import Catalog, CatalogError
 from agentwatch.cliutil import CheckOption, fail_on, write_or_check
 from agentwatch.collect import CollectError, Collector, CollectStats, Source, bounded_lines
+from agentwatch.detection.cli import analytics_app, rules_app
 from agentwatch.eventlog import EventLog, EventLogError, default_path
 from agentwatch.fileio import FileInputError
 from agentwatch.hooklog import (
@@ -109,10 +113,12 @@ backlog_app = typer.Typer(help="Validate and render the detection backlog.", no_
 mappings_app = typer.Typer(help="Maintain the pinned ATT&CK/ATLAS catalogue.", no_args_is_help=True)
 schema_app = typer.Typer(help="Export and check the common event schema.", no_args_is_help=True)
 hook_app = typer.Typer(help="Log agent hook events (run by the agent).", no_args_is_help=True)
+app.add_typer(analytics_app, name="analytics")
 app.add_typer(backlog_app, name="backlog")
 app.add_typer(hook_app, name="hook")
 app.add_typer(lab_app, name="lab")
 app.add_typer(mappings_app, name="mappings")
+app.add_typer(rules_app, name="rules")
 app.add_typer(schema_app, name="schema")
 
 BacklogOption = Annotated[
@@ -155,11 +161,7 @@ def _fail_on_expected_errors() -> AbstractContextManager[None]:
 
 
 def _load(backlog: Path, mappings: Path) -> tuple[tuple[Rule, ...], Catalog]:
-    paths = sorted(mappings.glob("*.yaml"))
-    if not paths:
-        msg = f"{mappings}: no catalogue files (*.yaml) found"
-        raise CatalogError(msg)
-    catalog = Catalog.from_files(paths)
+    catalog = Catalog.from_directory(mappings)
     return load_backlog(backlog, catalog), catalog
 
 

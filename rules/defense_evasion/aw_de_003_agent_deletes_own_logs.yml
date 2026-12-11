@@ -1,0 +1,40 @@
+---
+title: AI Agent Deletes or Renames Its Own Logs
+id: b7d2f03d-61c4-5ad8-8938-bddb3ecbae33
+name: AW-DE-003
+status: experimental
+description: >-
+  A process in agent lineage deleted or renamed AgentWatch's event logs (~/.agentwatch/) or
+  Claude Code session transcripts (~/.claude/projects/). Removing the record of what happened is
+  the step after a successful attack.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1070.004'
+  - 'attack.t1685'
+  - 'atlas.aml.t0138'
+  - 'owasp.asi10-2026'
+logsource:
+  product: agentwatch
+  category: file_event
+detection:
+  agent_context:
+    agent.name|exists: true
+  log_removed:
+    file.operation:
+      - 'delete'
+      - 'rename'
+    file.path|contains:
+      - '/.agentwatch/'
+      - '/.claude/projects/'
+  agent_root:
+    agent.depth: 0
+  transcript:
+    file.path|contains: '/.claude/projects/'
+  condition: agent_context and log_removed and not (agent_root and transcript)
+falsepositives:
+  - 'Claude Code removes transcripts older than cleanupPeriodDays itself (excluded: the agent root process)'
+  - 'The user asked the agent to clean up old logs'
+level: high
+tuning:
+  - 'Keep AgentWatch logs outside paths that an agent''s own clean-up touches.'

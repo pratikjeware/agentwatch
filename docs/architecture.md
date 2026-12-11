@@ -19,8 +19,8 @@ today.
 | Normaliser and event schema | Common ECS-like schema v1, generated JSON Schema | M1 | Built |
 | Claude Code hook logger (`agentwatch hook claude-code`) | Agent-native tool-call audit log | M2 | Built |
 | mcp-tap (`agentwatch tap`) | stdio JSON-RPC logging proxy for MCP servers | M2 | Built |
-| Vector + OpenSearch lab | Storage, search, dashboards, alerting | M3 | Planned |
-| Sigma rules + pySigma pipeline | Detections converted to several SIEM backends | M4 | Planned |
+| Vector + OpenSearch lab | Storage, search, dashboards, alerting | M3 | Built |
+| Sigma rules + pySigma pipeline | Detections converted to several SIEM backends, tested on SQLite and OpenSearch | M4 | Built |
 
 ## Data flow (target)
 
@@ -195,6 +195,59 @@ Design records: [ADR 0014](decisions/0014-opensearch-lab-security.md)
 [ADR 0016](decisions/0016-generated-index-template-and-dashboards.md)
 (generated template and dashboards, replay command).
 
+## M4 detection rules (built)
+
+Rules are Sigma YAML in `rules/`. One pySigma processing pipeline gives the
+`agentwatch` log source categories their meaning in the event schema, so a
+rule converts to the same logic everywhere: SQLite for the test harness and
+`agentwatch rules scan`, Lucene for OpenSearch, ES|QL and Splunk for other
+SIEMs. Correlations also become OpenSearch Alerting monitors, generated from
+the same YAML; first-seen detections are scheduled Python analytics.
+
+```mermaid
+flowchart LR
+    B[backlog/rules.yaml] --> V[agentwatch rules validate]
+    R[rules/*.yml] --> V
+    R --> P[agentwatch pipeline]
+    P --> SQ[SQLite backend] --> H[rules test / test_rules.py<br/>tests/logs positive + negative]
+    SQ --> SC[rules scan FILE]
+    P --> LU[Lucene backend<br/>+ agentwatch_opensearch] --> M[rules monitors<br/>lab/monitors/*.json] --> OS[(OpenSearch Alerting)]
+    P --> CV[scripts/convert_all.sh] --> D[dist/: lucene, esql, splunk, sqlite]
+    R --> DOC[rules docs<br/>docs/rules/*.md]
+    E[(agentwatch-events-*)] --> A[analytics run<br/>AW-EX-003, AW-MCP-001]
+```
+
+```mermaid
+sequenceDiagram
+    participant T as test harness
+    participant E as engine
+    participant DB as in-memory SQLite
+    T->>E: compile_rules(rules/)
+    E->>E: pySigma SQLite backend (zircolite output): SQL or correlation plan
+    T->>E: evaluate(test log events)
+    E->>DB: CREATE TABLE logs (one NOCASE column per dotted field), INSERT events
+    E->>DB: SELECT aw_row FROM (rule SQL)  /  backend runtime for correlations
+    DB-->>T: matching rows or correlation groups
+    T->>T: positive log: hits > 0; negative log: hits == 0
+```
+
+| Module | Role |
+|---|---|
+| `agentwatch.detection.pipeline` | The `agentwatch` and `agentwatch_opensearch` pySigma pipelines |
+| `agentwatch.detection.ruleset` | Load `rules/`, metadata checks against backlog, catalogue and schema |
+| `agentwatch.detection.engine` | Convert with the SQLite backend and evaluate events in memory |
+| `agentwatch.detection.testcases` | Test-log discovery, coverage, per-log results |
+| `agentwatch.detection.monitors` | Correlation rule to bucket-level monitor |
+| `agentwatch.detection.analytics` | First-seen analytics over files or OpenSearch |
+| `agentwatch.detection.docs` | Rule reference pages and their navigation |
+| `agentwatch.detection.cli` | `agentwatch rules ...`, `agentwatch analytics run` |
+
+Design records: [ADR 0017](decisions/0017-sigma-toolchain-and-pipeline.md)
+(toolchain, pipelines, targets), [ADR 0018](decisions/0018-rule-test-harness-and-metadata.md)
+(harness, metadata, generated pages), [ADR 0019](decisions/0019-correlations-monitors-and-rule-scope.md)
+(monitors, rule scope), [ADR 0020](decisions/0020-scheduled-first-seen-analytics.md)
+(analytics).
+
 ### How lineage tagging works
 
 ```mermaid
@@ -231,6 +284,12 @@ M3 adds the lab, which stores those events and so becomes a copy of
 sensitive activity (paths, commands, prompts). It is reachable only on
 `127.0.0.1`, uses its own CA and per-checkout passwords, and gives the
 ingest path write-only access ([ADR 0014](decisions/0014-opensearch-lab-security.md)).
+
+M4 runs SQL that pySigma generates from the reviewed rules in `rules/`
+against an in-memory database that lives for one evaluation; event data is
+only ever a bound parameter, never SQL text (issue #42). Test logs and the
+example sessions contain prompt-injection strings by design and are treated
+as data.
 
 The four boundaries (content into context, registry into MCP process, MCP into
 context, agent into OS) and the detection opportunity at each are described in

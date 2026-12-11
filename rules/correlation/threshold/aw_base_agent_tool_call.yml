@@ -1,0 +1,19 @@
+---
+title: 'Base: Agent Tool Call'
+id: dcfb15ff-b3d6-5319-beba-11c08b30e6de
+name: aw_base_agent_tool_call
+status: experimental
+description: >-
+  Building block for AW-AG-004: one tool call requested by the agent (Claude Code PreToolUse).
+author: Pratik Jeware
+date: 2026-12-08
+logsource:
+  product: agentwatch
+  category: agent_tool
+detection:
+  tool_call:
+    event.action: 'tool_call'
+  condition: tool_call
+falsepositives:
+  - 'Every tool call; only meaningful inside a correlation'
+level: informational

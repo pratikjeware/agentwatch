@@ -61,6 +61,20 @@ repos:
         language: system
         files: ^(backlog/|mappings/|docs/reference/backlog\.md|collector/agentwatch/)
         pass_filenames: false
+      - id: rules
+        name: detection rules (sigma check, metadata, test logs, generated files)
+        entry: >-
+          bash -c 'uv run --frozen sigma check --fail-on-issues -c .sigma-validation.yml rules/
+          && uv run --frozen agentwatch rules validate
+          && uv run --frozen agentwatch rules test
+          && uv run --frozen agentwatch rules monitors --check
+          && uv run --frozen agentwatch rules docs --check'
+        language: system
+        # (?x): verbose regex, so the alternatives can span lines.
+        files: |
+          (?x)^(rules/|tests/logs/|backlog/|mappings/|schema/|lab/monitors/|docs/rules/
+          |mkdocs\.yml|\.sigma-validation\.yml|collector/agentwatch/)
+        pass_filenames: false
       - id: event-schema
         name: event schema drift
         entry: uv run --frozen agentwatch schema export --check

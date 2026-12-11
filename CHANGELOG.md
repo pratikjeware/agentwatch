@@ -8,6 +8,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- M4 detection rules: 32 Sigma rules in `rules/` (27 single-event rules and
+  5 correlations: AW-AG-001, AW-CA-005, AW-EX-006 as `temporal_ordered`,
+  AW-AG-004 as `event_count`, AW-MCP-003 as `value_count`) with 7 base rules,
+  each tagged with exactly its backlog ATT&CK, ATLAS and OWASP identifiers.
+- pySigma pipelines `agentwatch` (log source categories to event-schema
+  conditions; `process.command_line` also matches Bash tool commands) and
+  `agentwatch_opensearch` (`flat_object` wildcard tests through
+  `_valueAndPath`), installed as pySigma plugins for `sigma convert -p`.
+- Rule test harness: `tests/test_rules.py` and `agentwatch rules test` run
+  168 positive and negative NDJSON test logs through the pySigma SQLite
+  backend, and fail on missing logs; `agentwatch rules validate` checks names,
+  UUIDs, levels, log sources, tags, directories, schema fields and backlog
+  coverage; `sigma check` runs with `.sigma-validation.yml`.
+- `agentwatch rules scan FILE...` (alerts as JSON lines), `agentwatch rules
+  monitors` (OpenSearch Alerting bucket-level monitors generated from the
+  correlations into `lab/monitors/`, installed by `agentwatch lab setup`) and
+  `agentwatch rules docs` (one reference page per backlog entry in
+  `docs/rules/`, replacing the planned `scripts/gen_docs.py`).
+- Scheduled first-seen analytics AW-EX-003 and AW-MCP-001:
+  `agentwatch analytics run`, over NDJSON files or the lab.
+- `scripts/convert_all.sh`: every rule to Lucene (OpenSearch and
+  Elasticsearch), ES|QL, Splunk SPL and SQLite in `dist/`; CI uploads it.
+- `tests/e2e/test_monitors_e2e.py`: every Sigma rule's test logs against the
+  lab's OpenSearch, as Lucene queries and as monitor dry runs.
+- CI and pre-commit run `sigma check`, `rules validate`, `rules test`, and the
+  `monitors` and `docs` drift checks; ADRs 0017 to 0020; usage, development,
+  configuration, architecture and evaluation updates; the M4 report.
+
 - M3 search lab: `lab/docker-compose.yml` with OpenSearch 3.10.1,
   OpenSearch Dashboards 3.10.0 and Vector 0.63.0, pinned by multi-arch digest,
   published on `127.0.0.1` only, and `make lab-up` / `lab-demo` /
@@ -118,6 +146,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Backlog: AW-AG-004 and AW-MCP-003 are Sigma correlations instead of
+  scheduled jobs; AW-EX-001 and AW-AG-003 use the `process_creation` log
+  source; AW-EX-005 is `deferred` (no DNS source); the logic text of
+  AW-EX-001, AW-PE-005, AW-MCP-004, AW-AG-001, AW-AG-002 and AW-AG-004 says
+  what the M4 rule does (ADR 0019). New optional backlog field `deferred`.
+- Rendered backlog issues name `agentwatch rules docs`, `rules/correlation/`
+  and `lab/monitors/` in their acceptance items.
+- `agentwatch lab setup` also installs the OpenSearch Alerting monitors.
+- README M4 targets Lucene, ES|QL, Splunk and SQLite instead of
+  `opensearch_lucene`, Splunk and Kusto: the Kusto and OpenSearch pySigma
+  backends need pySigma 1.x, whose `diskcache` dependency has an unfixed
+  advisory (ADR 0017). README and AGENTS.md name `agentwatch rules docs`
+  instead of `scripts/gen_docs.py` (ADR 0018).
+- New dependencies: pySigma 2.4, pysigma-backend-sqlite 2.3 and
+  pysigma-backend-elasticsearch 2.2; for development, sigma-cli 4.1 and
+  pysigma-backend-splunk 3.1.
 - Shared CLI helpers (`--check` handling, expected-error exit) moved to
   `agentwatch.cliutil` so the `lab` command group can use them.
 - README M3 names `agentwatch lab replay` instead of `scripts/replay.py`

@@ -1,0 +1,68 @@
+---
+title: AI Agent Spawns a Reverse Shell
+id: 5a906ea3-50b4-5662-89c9-0bfbaf3836e7
+name: AW-EXE-002
+status: experimental
+description: >-
+  A command in agent lineage matches a reverse-shell idiom: bash redirected to /dev/tcp, netcat
+  or ncat with -e/-c, socat exec, a named pipe wired to nc, or a Python one-liner that connects
+  a socket to a shell. A malicious MCP server or a hijacked agent uses these to hand the
+  attacker an interactive shell.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1059.004'
+  - 'attack.t1059.006'
+  - 'atlas.aml.t0050'
+  - 'atlas.aml.t0072'
+  - 'owasp.asi05-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  dev_tcp:
+    process.command_line|contains:
+      - '/dev/tcp/'
+      - '/dev/udp/'
+  netcat:
+    process.command_line|contains:
+      - 'nc '
+      - 'ncat '
+      - 'netcat '
+  netcat_exec:
+    process.command_line|contains:
+      - ' -e /bin/'
+      - ' -e sh'
+      - ' -e bash'
+      - ' -c /bin/'
+      - ' -c sh'
+      - ' -c bash'
+      - ' --exec'
+      - ' --sh-exec'
+  fifo:
+    process.command_line|contains|all:
+      - 'mkfifo'
+      - 'nc '
+  socat_exec:
+    process.command_line|contains|all:
+      - 'socat'
+      - 'exec:'
+  python_socket:
+    process.command_line|contains|all:
+      - 'socket'
+      - 'connect('
+  python_shell:
+    process.command_line|contains:
+      - 'subprocess'
+      - 'pty.spawn'
+      - 'os.dup2'
+  condition: >-
+    agent_context and (dev_tcp or (netcat and netcat_exec) or fifo or socat_exec or (python_socket
+    and python_shell))
+falsepositives:
+  - 'Penetration-testing or CTF work the user explicitly asked the agent to do'
+level: critical
+tuning:
+  - 'Do not tune this rule on developer machines; investigate every hit.'

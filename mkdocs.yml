@@ -57,6 +57,45 @@ nav:
   - Evaluation: evaluation.md
   - Reference:
       - Detection backlog: reference/backlog.md
+      - Detection rules:
+          # BEGIN generated rule pages (agentwatch rules docs)
+          - Overview: rules/index.md
+          - AW-CA-001: rules/AW-CA-001.md
+          - AW-CA-002: rules/AW-CA-002.md
+          - AW-CA-003: rules/AW-CA-003.md
+          - AW-CA-004: rules/AW-CA-004.md
+          - AW-CA-005: rules/AW-CA-005.md
+          - AW-CA-006: rules/AW-CA-006.md
+          - AW-EX-001: rules/AW-EX-001.md
+          - AW-EX-002: rules/AW-EX-002.md
+          - AW-EX-003: rules/AW-EX-003.md
+          - AW-EX-004: rules/AW-EX-004.md
+          - AW-EX-005: rules/AW-EX-005.md
+          - AW-EX-006: rules/AW-EX-006.md
+          - AW-EXE-001: rules/AW-EXE-001.md
+          - AW-EXE-002: rules/AW-EXE-002.md
+          - AW-EXE-003: rules/AW-EXE-003.md
+          - AW-EXE-004: rules/AW-EXE-004.md
+          - AW-EXE-005: rules/AW-EXE-005.md
+          - AW-PE-001: rules/AW-PE-001.md
+          - AW-PE-002: rules/AW-PE-002.md
+          - AW-PE-003: rules/AW-PE-003.md
+          - AW-PE-004: rules/AW-PE-004.md
+          - AW-PE-005: rules/AW-PE-005.md
+          - AW-DE-001: rules/AW-DE-001.md
+          - AW-DE-002: rules/AW-DE-002.md
+          - AW-DE-003: rules/AW-DE-003.md
+          - AW-DE-004: rules/AW-DE-004.md
+          - AW-DE-005: rules/AW-DE-005.md
+          - AW-MCP-001: rules/AW-MCP-001.md
+          - AW-MCP-002: rules/AW-MCP-002.md
+          - AW-MCP-003: rules/AW-MCP-003.md
+          - AW-MCP-004: rules/AW-MCP-004.md
+          - AW-AG-001: rules/AW-AG-001.md
+          - AW-AG-002: rules/AW-AG-002.md
+          - AW-AG-003: rules/AW-AG-003.md
+          - AW-AG-004: rules/AW-AG-004.md
+          # END generated rule pages
   - Decisions:
       - 0001 Record architecture decisions: decisions/0001-record-architecture-decisions.md
       - 0002 One root pyproject: decisions/0002-single-root-pyproject.md
@@ -74,8 +113,13 @@ nav:
       - 0014 Lab security: decisions/0014-opensearch-lab-security.md
       - 0015 Vector ingest pipeline: decisions/0015-vector-ingest-pipeline.md
       - 0016 Generated template and dashboards: decisions/0016-generated-index-template-and-dashboards.md
+      - 0017 Sigma toolchain and pipelines: decisions/0017-sigma-toolchain-and-pipeline.md
+      - 0018 Rule test harness and metadata: decisions/0018-rule-test-harness-and-metadata.md
+      - 0019 Correlations, monitors and rule scope: decisions/0019-correlations-monitors-and-rule-scope.md
+      - 0020 Scheduled first-seen analytics: decisions/0020-scheduled-first-seen-analytics.md
   - Milestones:
       - M0 Setup and research: milestones/M0.md
       - M1 Telemetry collection: milestones/M1.md
       - M2 Hooks and MCP tap: milestones/M2.md
       - M3 Search lab: milestones/M3.md
+      - M4 Detection rules: milestones/M4.md

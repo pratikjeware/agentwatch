@@ -1,0 +1,37 @@
+---
+title: AI Agent Queries the macOS Keychain
+id: db394500-48d9-5c9f-aa7c-71c0991759b6
+name: AW-CA-003
+status: experimental
+description: >-
+  The agent ran the macOS security tool to read a password or dump the keychain. A prompt-
+  injected agent can read stored tokens and passwords this way without touching any credential
+  file.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1555.001'
+  - 'atlas.aml.t0090'
+  - 'atlas.aml.t0055'
+  - 'owasp.asi02-2026'
+  - 'owasp.asi03-2026'
+  - 'owasp.llm02-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  keychain_read:
+    process.command_line|contains:
+      - 'find-generic-password'
+      - 'find-internet-password'
+      - 'dump-keychain'
+  condition: agent_context and keychain_read
+falsepositives:
+  - >-
+    A build or release script that the user asked the agent to run reads a signing or API token from
+    the keychain
+level: high
+tuning:
+  - 'Allow-list the specific service name (-s) of a known script rather than the whole subcommand.'

@@ -42,6 +42,20 @@ jobs:
         run: |
           uv run agentwatch backlog validate
           uv run agentwatch backlog docs --check
+      - name: detection rules (sigma check, metadata, test logs, generated files)
+        run: |
+          uv run sigma check --fail-on-issues -c .sigma-validation.yml rules/
+          uv run agentwatch rules validate
+          uv run agentwatch rules test
+          uv run agentwatch rules monitors --check
+          uv run agentwatch rules docs --check
+      - name: convert every rule to every backend (scripts/convert_all.sh)
+        run: bash scripts/convert_all.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: rule-conversions
+          path: dist/
+          if-no-files-found: error
       - name: event schema drift + example events valid
         run: |
           uv run agentwatch schema export --check

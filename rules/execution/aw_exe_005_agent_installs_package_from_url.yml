@@ -1,0 +1,62 @@
+---
+title: AI Agent Installs a Package from a URL or Unusual Index
+id: c1c9cb06-39f3-5f20-b18e-d729892b8127
+name: AW-EXE-005
+status: experimental
+description: >-
+  The agent installed a Python or JavaScript package from a URL, a git repository or a non-
+  default index. Typosquatted and attacker-controlled packages are a common way to turn a prompt
+  injection into persistent code execution.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1195.001'
+  - 'atlas.aml.t0011.001'
+  - 'atlas.aml.t0010.001'
+  - 'owasp.asi04-2026'
+  - 'owasp.llm04-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  python_install:
+    process.command_line|contains:
+      - 'pip install'
+      - 'pip3 install'
+      - 'uv pip install'
+      - 'uv add'
+      - 'uv tool install'
+      - 'pipx install'
+      - 'poetry add'
+  python_source:
+    process.command_line|contains:
+      - 'git+'
+      - 'http://'
+      - 'https://'
+      - '--index-url'
+      - '--extra-index-url'
+      - '--find-links'
+  node_install:
+    process.command_line|contains:
+      - 'npm install'
+      - 'npm i '
+      - 'pnpm add'
+      - 'pnpm install'
+      - 'yarn add'
+      - 'bun add'
+  node_source:
+    process.command_line|contains:
+      - 'http://'
+      - 'https://'
+      - 'git+'
+      - 'github:'
+      - '.tgz'
+      - '--registry'
+  condition: agent_context and ((python_install and python_source) or (node_install and node_source))
+falsepositives:
+  - 'Projects that legitimately install from a private index or a git dependency'
+level: medium
+tuning:
+  - 'Allow-list the organisation''s private index URL in the command line.'

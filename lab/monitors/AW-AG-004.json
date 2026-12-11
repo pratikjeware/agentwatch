@@ -1,0 +1,87 @@
+{
+  "enabled": true,
+  "inputs": [
+    {
+      "search": {
+        "indices": [
+          "agentwatch-events-*"
+        ],
+        "query": {
+          "aggregations": {
+            "composite_agg": {
+              "aggs": {},
+              "composite": {
+                "size": 500,
+                "sources": [
+                  {
+                    "agent.session_id": {
+                      "terms": {
+                        "field": "agent.session_id"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "query": {
+            "bool": {
+              "filter": [
+                {
+                  "range": {
+                    "@timestamp": {
+                      "format": "epoch_millis",
+                      "gte": "{{period_end}}||-120s",
+                      "lte": "{{period_end}}"
+                    }
+                  }
+                },
+                {
+                  "bool": {
+                    "minimum_should_match": 1,
+                    "should": [
+                      {
+                        "query_string": {
+                          "query": "event.category:agent_tool AND event.action:tool_call"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "size": 0
+        }
+      }
+    }
+  ],
+  "monitor_type": "bucket_level_monitor",
+  "name": "AW-AG-004 Burst of AI Agent Tool Calls",
+  "schedule": {
+    "period": {
+      "interval": 1,
+      "unit": "MINUTES"
+    }
+  },
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "actions": [],
+        "condition": {
+          "buckets_path": {
+            "count": "_count"
+          },
+          "parent_bucket_path": "composite_agg",
+          "script": {
+            "lang": "painless",
+            "source": "params.count >= 60"
+          }
+        },
+        "name": "AW-AG-004 fired",
+        "severity": "4"
+      }
+    }
+  ],
+  "type": "monitor"
+}

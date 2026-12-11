@@ -1,0 +1,35 @@
+---
+title: 'Base: Agent Reads External Web Content'
+id: 4a86ffe9-72d5-54d1-a4eb-23c55bccf3d6
+name: aw_base_external_content_read
+status: experimental
+description: >-
+  Building block for AW-AG-001: a web fetch or web search tool returned content to the agent
+  (Claude Code WebFetch or WebSearch, or an MCP fetch, browser or scraping tool). Content from
+  the web is the usual carrier of indirect prompt injection.
+author: Pratik Jeware
+date: 2026-12-08
+logsource:
+  product: agentwatch
+  category: agent_tool
+detection:
+  tool_result:
+    event.action: 'tool_result'
+  builtin_web_tool:
+    tool.name:
+      - 'WebFetch'
+      - 'WebSearch'
+  mcp_tool:
+    tool.name|startswith: 'mcp__'
+  mcp_web_tool:
+    tool.name|contains:
+      - 'fetch'
+      - 'browser'
+      - 'playwright'
+      - 'puppeteer'
+      - 'firecrawl'
+      - 'scrape'
+  condition: tool_result and (builtin_web_tool or (mcp_tool and mcp_web_tool))
+falsepositives:
+  - 'Any web research by the agent; only meaningful inside a correlation'
+level: informational

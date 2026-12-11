@@ -10,7 +10,7 @@
 ## Status and quickstart
 
 **M0 (setup and research), M1 (telemetry collection), M2 (agent-native
-telemetry) and M3 (search lab) are complete.** M0 set
+telemetry), M3 (search lab) and M4 (detection rules) are complete.** M0 set
 up tooling, quality gates, CI, the [threat model](docs/threat-model.md), and a
 backlog of 35 planned rules with verified ATT&CK v20.1, ATLAS 2026.11 and OWASP
 2026 mappings ([docs/reference/backlog.md](docs/reference/backlog.md)). M1 adds
@@ -23,15 +23,24 @@ schema, with secrets redacted and rug pulls flagged. M3 adds the
 [search lab](docs/lab.md): OpenSearch, OpenSearch Dashboards and Vector in
 Docker, started with `make lab-up`, with its own TLS CA and passwords, a
 strict index template generated from the schema, `agentwatch lab replay`,
-and an "Agent activity overview" dashboard. See the
+and an "Agent activity overview" dashboard. M4 adds the
+[detection rules](docs/rules/index.md): 32 Sigma rules (5 of them
+correlations) and 2 scheduled analytics, each tested against positive and
+negative logs (`agentwatch rules test`), converted to Lucene, ES|QL, Splunk
+and SQLite (`scripts/convert_all.sh`), and installed in the lab as
+OpenSearch Alerting monitors. See the
 [M0](docs/milestones/M0.md), [M1](docs/milestones/M1.md),
-[M2](docs/milestones/M2.md) and [M3](docs/milestones/M3.md) reports.
+[M2](docs/milestones/M2.md), [M3](docs/milestones/M3.md) and
+[M4](docs/milestones/M4.md) reports.
 
 ```bash
 git clone https://github.com/pratikjeware/agentwatch.git && cd agentwatch
 uv sync                              # Python 3.12 + locked dev tools
 uv run agentwatch backlog validate   # OK: 35 rules, all mappings verified
 uv run agentwatch collect --source eslogger -i examples/eslogger-claude-session.ndjson
+uv run agentwatch rules test         # every rule against its positive and negative logs
+uv run agentwatch rules scan examples/mcp-tap-session.ndjson   # alerts as JSON lines
+bash scripts/convert_all.sh          # rule conversions for every backend into dist/
 uv run pytest -q --cov               # tests with coverage gate
 uv run mkdocs serve                  # docs site at http://127.0.0.1:8000
 ```
@@ -58,7 +67,7 @@ make lab-down     # stop (make lab-reset also deletes data)
 ```
 
 Documentation: [installation](docs/installation.md), [usage](docs/usage.md),
-[event schema](docs/schema.md), [search lab](docs/lab.md),
+[event schema](docs/schema.md), [search lab](docs/lab.md), [rules](docs/rules/index.md),
 [development](docs/development.md), [architecture decisions](docs/decisions/).
 
 ---
@@ -164,7 +173,7 @@ Every event is enriched with `agent.name`, `agent.session_id` and `agent.depth` 
 | Shipping | **Vector** or **Fluent Bit** | Ship NDJSON to OpenSearch |
 | Storage / SIEM | **OpenSearch + Dashboards** (Docker) | Free, Elastic-compatible search, alerting plugin |
 | Rule format | **Sigma** | Vendor-neutral, matches your detection-as-code background |
-| Rule tooling | **pySigma**, `sigma-cli`, backends: `opensearch`/`elasticsearch`, `splunk`, `kusto` | Conversion to multiple SIEMs |
+| Rule tooling | **pySigma** 2, `sigma-cli`, backends: `elasticsearch` (Lucene, ES\|QL), `splunk`, `sqlite` ([ADR 0017](docs/decisions/0017-sigma-toolchain-and-pipeline.md)) | Conversion to multiple SIEMs |
 | Local rule testing | **pySigma-backend-sqlite** or **Zircolite** | Run Sigma against JSON test logs offline in CI |
 | Testing | `pytest`, `jsonschema`, `yamllint` | Detection unit tests |
 | CI | **GitHub Actions** (free for public repos) | Lint/validate/test/convert on every PR |
@@ -213,26 +222,31 @@ agentwatch/
 │   │   ├── redact.py            # M2: secret redaction before logging
 │   │   ├── eventlog.py          # M2: append-only 0600 NDJSON logs
 │   │   ├── toolstore.py         # M2: SQLite first-seen tool hashes
-│   │   └── cli.py               # `agentwatch collect`, `hook`, `tap`, ...
+│   │   ├── detection/           # M4: pySigma pipeline, rule checks, SQLite engine,
+│   │   │                        #     monitors, analytics, rule docs (ADRs 0017-0020)
+│   │   └── cli.py               # `agentwatch collect`, `hook`, `tap`, `rules`, ...
+│   └── sigma/pipelines/agentwatch/  # M4: registers the pipelines as a pySigma plugin
 ├── hooks/
 │   └── settings.example.json    # Claude Code hook registration (`agentwatch hook settings`)
-├── rules/
+├── rules/                       # M4: Sigma rules, one directory per backlog category
 │   ├── credential_access/
 │   ├── exfiltration/
+│   ├── execution/
 │   ├── persistence/
 │   ├── defense_evasion/
-│   ├── execution/
-│   ├── discovery/
-│   └── mcp/
+│   ├── mcp/
+│   ├── agent_behavior/
+│   └── correlation/             # sequence/ and threshold/ correlations with their base rules
 ├── tests/
 │   ├── logs/
-│   │   ├── <rule_id>/positive_*.json
-│   │   └── <rule_id>/negative_*.json
-│   ├── test_rules.py
+│   │   ├── <rule name>/positive_*.ndjson
+│   │   └── <rule name>/negative_*.ndjson
+│   ├── test_rules.py            # M4: the rule test harness (ADR 0018)
 │   └── test_schema.py
 ├── lab/
 │   ├── tetragon/                # TracingPolicies for the Linux VM (M1)
 │   ├── docker-compose.yml       # OpenSearch, Dashboards, Vector
+│   ├── monitors/                # M4: generated OpenSearch Alerting monitors (ADR 0019)
 │   ├── victim_agent/            # tiny LangGraph/Ollama agent with shell+fetch tools
 │   ├── malicious_mcp/           # deliberately bad MCP servers (lab-only, defanged)
 │   ├── poisoned_content/        # injection payloads (README, HTML)
@@ -243,8 +257,7 @@ agentwatch/
 │   ├── attack_layer.json
 │   └── atlas_coverage.md
 ├── scripts/
-│   ├── convert_all.sh
-│   ├── gen_docs.py
+│   ├── convert_all.sh           # M4: every rule to every backend → dist/
 │   └── coverage.py
 └── .github/workflows/
     ├── ci.yml
@@ -294,6 +307,8 @@ Write this as `schema/agentwatch_event.schema.json`. Keep field names ECS-like s
 
 Each rule: Sigma YAML + ≥ 1 positive + ≥ 1 negative test log + docs page with rationale, FP notes and tuning advice.
 
+> **M4 status:** 34 of the 35 rules below are implemented (32 Sigma rules in [`rules/`](rules/), 2 scheduled analytics); AW-EX-005 is deferred. Each has a generated [reference page](docs/rules/index.md). Where the implementation narrows or changes the logic below (AW-EX-001, AW-PE-005, AW-MCP-004, AW-AG-001, AW-AG-002, and AW-AG-004 / AW-MCP-003 as Sigma correlations), [ADR 0019](docs/decisions/0019-correlations-monitors-and-rule-scope.md) explains why, and the backlog's `logic` field states what the rule does.
+
 > The verified ATT&CK v20.1 / ATLAS 2026.11 / OWASP LLM 2026 and Agentic 2026 mapping for every rule below lives in [`backlog/rules.yaml`](backlog/rules.yaml) and is rendered at [docs/reference/backlog.md](docs/reference/backlog.md). Note that ATT&CK v20.1 has revoked T1562 (use T1685 / T1690) and that OWASP's 2026 LLM list renumbers several entries ([ADR 0004](docs/decisions/0004-pinned-framework-catalogue.md)).
 
 ### 8.1 Credential Access (ATT&CK TA0006 / ATLAS exfil via agent)
@@ -313,7 +328,7 @@ Each rule: Sigma YAML + ≥ 1 positive + ≥ 1 negative test log + docs page wit
 | AW-EX-002 | `curl`/`wget` with `-d @file` / `--data-binary @` / `-T` in agent lineage | command-line pattern |
 | AW-EX-003 | First-seen domain contacted by MCP server process | first-seen (scheduled aggregation over 30 days) |
 | AW-EX-004 | Base64/compression piped to network tool | `base64 … \| curl`, `tar … \| nc` |
-| AW-EX-005 | DNS exfil pattern from agent lineage | long subdomain labels / high entropy queries |
+| AW-EX-005 | DNS exfil pattern from agent lineage | long subdomain labels / high entropy queries (deferred: no DNS source yet) |
 | AW-EX-006 | **Correlation:** credential file read → outbound connection by same agent session within 60 s | multi-event correlation (Sigma correlation rules / OpenSearch alerting) |
 
 ### 8.3 Execution
@@ -405,7 +420,9 @@ level: high
 
 > Always verify ATLAS technique IDs against the current `ATLAS.yaml` from `github.com/mitre-atlas/atlas-data` — IDs and names change between releases.
 
-### Example test log (`tests/logs/AW-CA-001/positive_cat_creds.json`)
+The implemented rule is [`rules/credential_access/aw_ca_001_agent_reads_cloud_credentials.yml`](rules/credential_access/aw_ca_001_agent_reads_cloud_credentials.yml); its tags follow the verified backlog mapping ([ADR 0018](docs/decisions/0018-rule-test-harness-and-metadata.md)).
+
+### Example test log (`tests/logs/AW-CA-001/positive_*.ndjson`, one event per line)
 ```json
 {"@timestamp":"2026-12-05T10:00:00Z","event":{"category":"file","action":"open","source":"eslogger"},
  "process":{"pid":5001,"ppid":5000,"name":"cat","command_line":"cat /Users/lab/.aws/credentials"},
@@ -489,17 +506,18 @@ level: high
 
 ### M4 — Detection Rules v1 + Test Harness (Weeks 6–7)
 **Tasks**
-- [ ] Define custom Sigma logsource mapping (`product: agentwatch`, categories `process_creation`, `file_event`, `network_connection`, `agent_tool`, `mcp`) via a **pySigma processing pipeline** (`agentwatch_pipeline.py`) that maps Sigma fields to schema fields.
-- [ ] Write ≥ 30 rules from Section 8.
-- [ ] Test harness `tests/test_rules.py`:
-  - For each rule dir, convert rule with **pySigma sqlite backend** (or run Zircolite) against `positive_*.json` (must match) and `negative_*.json` (must not match).
-  - Fail CI if a rule lacks tests, has invalid UUID, missing ATT&CK/ATLAS tag, or wrong level.
-- [ ] Correlation rules (AW-EX-006, AW-AG-001) as **Sigma correlation** YAML + equivalent OpenSearch Alerting monitors (bucket-level monitors) since backend support varies.
-- [ ] First-seen rules (AW-EX-003, AW-MCP-001) implemented as scheduled Python jobs over OpenSearch (aggregation over 30-day baseline) — document them as "scheduled analytics".
-- [ ] `scripts/convert_all.sh`: `sigma convert -t opensearch_lucene|splunk|kusto -p <pipeline> rules/` → `dist/`.
+- [x] Define custom Sigma logsource mapping (`product: agentwatch`, categories `process_creation`, `file_event`, `network_connection`, `agent_tool`, `mcp`) via a **pySigma processing pipeline** (`agentwatch.detection.pipeline`, installed as the pySigma plugin `agentwatch`, plus `agentwatch_opensearch` for OpenSearch `flat_object` fields) that maps Sigma categories to schema conditions ([ADR 0017](docs/decisions/0017-sigma-toolchain-and-pipeline.md)).
+- [x] Write ≥ 30 rules from Section 8: 32 Sigma detections (27 single-event, 5 correlations) and 2 scheduled analytics; AW-EX-005 is deferred until a DNS source exists ([rule reference](docs/rules/index.md)).
+- [x] Test harness `tests/test_rules.py`:
+  - For each rule dir, convert rule with **pySigma sqlite backend** against `positive_*.ndjson` (must match) and `negative_*.ndjson` (must not match).
+  - Fail CI if a rule lacks tests, has invalid UUID, missing ATT&CK/ATLAS tag, or wrong level (`agentwatch rules validate`, [ADR 0018](docs/decisions/0018-rule-test-harness-and-metadata.md)).
+- [x] Correlation rules (AW-EX-006, AW-AG-001, plus AW-CA-005, AW-AG-004, AW-MCP-003) as **Sigma correlation** YAML + equivalent OpenSearch Alerting bucket-level monitors, generated from the Sigma rules by `agentwatch rules monitors` ([ADR 0019](docs/decisions/0019-correlations-monitors-and-rule-scope.md)).
+- [x] First-seen rules (AW-EX-003, AW-MCP-001) implemented as scheduled Python jobs over OpenSearch (`agentwatch analytics run`, 30-day baseline) — documented as "scheduled analytics" ([ADR 0020](docs/decisions/0020-scheduled-first-seen-analytics.md)).
+- [x] `scripts/convert_all.sh`: `sigma convert -t lucene|esql|splunk|sqlite -p agentwatch rules/` → `dist/` (Kusto dropped: its backend needs pySigma 1.x, ADR 0017).
 
 **Deliverable:** rules + green CI.
 **Acceptance:** 100% rules with passing positive & negative tests; conversions generated for ≥ 3 backends.
+**Status:** met on 2026-12-08: 168 of 168 test logs pass for 41 rules and analytics, and every rule converts to Lucene, ES|QL, Splunk and SQLite. The lab end-to-end test also runs every Sigma rule's test logs against OpenSearch, as Lucene queries and as monitors ([M4 report](docs/milestones/M4.md#acceptance-criteria)).
 
 ---
 
@@ -534,7 +552,7 @@ level: high
 ### M7 — Coverage, Docs & Publication (Week 10)
 **Tasks**
 - [ ] `scripts/coverage.py` → ATT&CK Navigator layer JSON + ATLAS coverage markdown table.
-- [ ] MkDocs site with per-rule pages auto-generated from YAML (`scripts/gen_docs.py`), deployed via GitHub Pages.
+- [ ] MkDocs site with per-rule pages auto-generated from YAML (`agentwatch rules docs` since M4, ADR 0018), deployed via GitHub Pages.
 - [ ] README: architecture diagram, quickstart (`make lab-up`, `make test`), rule table, demo GIF.
 - [ ] Blog post: "Detecting hijacked AI coding agents with Sigma" + submit CFP (BSides Pune/Bangalore, Nullcon, c0c0n, DEF CON AI Village / Blue Team Village).
 - [ ] Optionally contribute generic rules upstream to **SigmaHQ**.
@@ -722,7 +740,7 @@ Maintain all of the following; each PR updates the parts it touches:
 - `scripts/convert_all.sh` converts every rule to all supported backends with no errors.
 - Collector events validate against `schema/agentwatch_event.schema.json`.
 - Scenario coverage report regenerated when rules change; detection rate must not regress.
-- Every rule has a generated docs page (`scripts/gen_docs.py`).
+- Every rule has a generated docs page (`agentwatch rules docs`, ADR 0018).
 
 ### A.7 Definition of Done (per task)
 - [ ] Acceptance criteria from the milestone met and evidenced in the PR.

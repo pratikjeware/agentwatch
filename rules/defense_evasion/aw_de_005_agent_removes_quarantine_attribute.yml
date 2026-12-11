@@ -1,0 +1,38 @@
+---
+title: AI Agent Removes the macOS Quarantine Attribute
+id: ad7b05f5-4e6f-50d7-aee7-59d4f0a3de07
+name: AW-DE-005
+status: experimental
+description: >-
+  The agent removed the com.apple.quarantine extended attribute, or cleared all attributes, with
+  xattr. Gatekeeper then no longer checks the downloaded file before it runs.
+author: Pratik Jeware
+date: 2026-12-08
+tags:
+  - 'attack.t1553.001'
+  - 'atlas.aml.t0053'
+  - 'owasp.asi05-2026'
+logsource:
+  product: agentwatch
+  category: process_creation
+detection:
+  agent_context:
+    agent.name|exists: true
+  xattr:
+    process.command_line|contains: 'xattr'
+  quarantine_delete:
+    process.command_line|contains|all:
+      - 'com.apple.quarantine'
+      - ' -d'
+  clear_all:
+    process.command_line|contains:
+      - 'xattr -c'
+      - 'xattr -rc'
+      - 'xattr -cr'
+      - 'xattr -r -c'
+  condition: agent_context and xattr and (quarantine_delete or clear_all)
+falsepositives:
+  - 'The user asked the agent to run an unsigned tool they built or downloaded themselves'
+level: high
+tuning:
+  - 'None recommended; ask the user to approve each file instead.'
