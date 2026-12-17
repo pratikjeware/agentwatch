@@ -235,6 +235,7 @@
       "enum": [
         "eslogger",
         "tetragon",
+        "strace",
         "claude_hooks",
         "mcp_tap",
         "osquery"
