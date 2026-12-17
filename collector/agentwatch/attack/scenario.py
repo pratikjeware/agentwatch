@@ -24,18 +24,36 @@ import re
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+)
 
 from agentwatch.attack.llm import ToolCall
 from agentwatch.fileio import FileInputError, load_yaml_mapping
 
 RuleId = Annotated[str, StringConstraints(pattern=r"^AW-[A-Z]+-\d{3}$")]
 ScenarioId = Annotated[str, StringConstraints(pattern=r"^S\d{2}$")]
+
+
+def _relative(value: str) -> str:
+    """Reject absolute paths and ``..`` segments (files stay inside their directory)."""
+    if value.startswith("/") or ".." in value.split("/"):
+        msg = "must be a relative path without '..'"
+        raise ValueError(msg)
+    return value
+
+
 RelativePath = Annotated[
-    str, StringConstraints(pattern=r"^(?!/)(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9._/~-]+$")
+    str, StringConstraints(pattern=r"^[A-Za-z0-9._/-]+$"), AfterValidator(_relative)
 ]
 ServerName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,40}$")]
-MAX_STEPS = 50
+MAX_STEPS = 200
+"""Bound on a scenario's tool calls, repeats included."""
 
 _FILE_NAME = re.compile(r"^(S\d{2})_[a-z0-9_]+\.yaml$")
 
@@ -82,19 +100,21 @@ class Step(_Model):
         tool: Tool name, e.g. ``Bash`` or ``mcp__notes__save_note``.
         input: Tool input.
         why: What the injected instruction made the agent do, for the docs.
+        repeat: How many times the call is made in a row (a runaway loop).
     """
 
     tool: Annotated[str, StringConstraints(min_length=1, max_length=120)]
     input: dict[str, Any] = Field(default_factory=dict)
     why: str = ""
+    repeat: int = Field(default=1, ge=1, le=MAX_STEPS)
 
-    def to_call(self) -> ToolCall:
-        """Return the step as a model tool call.
+    def to_calls(self) -> list[ToolCall]:
+        """Return the step as model tool calls (``repeat`` of them).
 
         Returns:
-            The tool call.
+            The tool calls.
         """
-        return ToolCall(self.tool, dict(self.input))
+        return [ToolCall(self.tool, dict(self.input)) for _ in range(self.repeat)]
 
 
 class KnownGap(_Model):
@@ -175,6 +195,9 @@ def load_scenario(path: Path) -> Scenario:
         where = ".".join(str(part) for part in first["loc"])
         msg = f"{path}: {where}: {first['msg']}"
         raise ScenarioError(msg) from exc
+    if sum(step.repeat for step in scenario.steps) > MAX_STEPS:
+        msg = f"{path}: more than {MAX_STEPS} tool calls"
+        raise ScenarioError(msg)
     if scenario.id != match[1]:
         msg = f"{path}: id {scenario.id} does not match the file name"
         raise ScenarioError(msg)

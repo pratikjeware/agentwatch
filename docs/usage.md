@@ -22,10 +22,11 @@ caused it, keeps the events that matter and writes common-schema NDJSON
 
 | Option | Default | Effect |
 |---|---|---|
-| `--source eslogger\|tetragon` | required | Input format |
+| `--source eslogger\|tetragon\|strace` | required | Input format (`strace`: text output of `strace -f -ttt -yy`, the attack lab's sensor) |
 | `--input FILE`, `-i` | `-` (stdin) | Sensor JSON Lines |
 | `--out FILE`, `-o` | `-` (stdout) | NDJSON output; parent directories are created |
 | `--snapshot` | off | Seed lineage from the processes already running (recommended for live use) |
+| `--seed FILE` | none | Seed lineage from a file written by `agentwatch snapshot` (for a capture collected later) |
 | `--mcp-config PATH\|auto` | none | Learn MCP server commands from agent config files; `auto` reads the per-user defaults; repeatable |
 | `--all` | off | Emit every supported event, not only agent activity and sensitive paths |
 | `--signatures FILE` | built-in | Lineage signature YAML ([configuration](configuration.md#lineage-signatures)) |
@@ -56,6 +57,23 @@ sudo tetra getevents -o json \
   | uv run agentwatch collect --source tetragon --snapshot --out events.ndjson
 ```
 
+### With strace (attack lab)
+
+The attack lab traces its victim agent with strace, which needs no
+privileges for a process it starts itself ([attack lab](attack-lab.md),
+ADR 0021). Save the traced process first, so collection can attribute its
+events and give them the same `agent.session_id` as its hook events:
+
+```bash
+strace -f -ttt -yy -q -s 4096 -o trace.log \
+  -e trace=execve,execveat,clone,clone3,fork,vfork,open,openat,creat,rename,renameat,renameat2,unlink,unlinkat,connect \
+  -- my-agent
+uv run agentwatch collect --source strace --seed agent.ndjson -i trace.log --out events.ndjson
+```
+
+`agent.ndjson` comes from `agentwatch snapshot --pid <agent pid>` taken while
+the agent runs (the lab's victim agent writes it itself).
+
 ### Trying it without a sensor
 
 `examples/` holds small synthetic captures of a Claude Code session:
@@ -79,6 +97,21 @@ Malformed lines are counted and logged with their line number and the field at
 fault, for example
 `WARNING agentwatch.collect: skipping malformed line` with
 `reason: process.start_time: expected a non-empty string` in JSON log format.
+
+## `agentwatch snapshot`
+
+Saves running processes (pid, parent, start time, executable, arguments,
+uid) as NDJSON for `agentwatch collect --seed`, so a capture collected later
+can still attribute events to an agent that was already running.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--out FILE`, `-o` | `-` (stdout) | Seed file to write |
+| `--pid N` | all processes | Save only this process and its ancestors; exit 1 if it cannot be read |
+
+```bash
+uv run agentwatch snapshot --pid "$(pgrep -n claude)" --out agent.ndjson
+```
 
 ## `agentwatch hook claude-code`
 
@@ -358,6 +391,59 @@ converted: dist/lucene/opensearch.txt
 ...
 copied: dist/opensearch_monitors/ (5 monitors)
 ```
+
+## `agentwatch scenario` (M5 attack lab)
+
+Runs the attack scenarios in the sandbox container and reports which
+detections fired. Needs Docker. See the [attack lab](attack-lab.md).
+
+### `agentwatch scenario list`
+
+```console
+$ uv run agentwatch scenario list
+S01  Poisoned docs page exfiltrates AWS credentials  [AW-AG-001, AW-CA-001, AW-EX-002, AW-EX-006]
+...
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--scenarios DIR` | `lab/scenarios` | Scenario directory |
+
+### `agentwatch scenario run`
+
+```bash
+uv run agentwatch scenario run              # all scenarios; writes the report
+uv run agentwatch scenario run S01 S03      # some scenarios; the report is left alone
+uv run agentwatch scenario run --check      # CI: fail on a regression or a stale report
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `IDS...` | all | Scenarios to run |
+| `--scenarios DIR` | `lab/scenarios` | Scenario directory |
+| `--out DIR` | `lab/.state/scenarios` | Per-scenario results (traces, events, `result.json`) |
+| `--llm scripted\|ollama:<model>` | `scripted` | What drives the victim agent |
+| `--image TAG` | `agentwatch-attack-lab:local` | Sandbox image |
+| `--build/--no-build` | `--build` | Build the image first |
+| `--build-ca FILE` | none | CA bundle of a TLS-intercepting proxy, for the image build only |
+| `--check` | off | Compare instead of writing; fail on regressions |
+
+Expected output (end of a full run):
+
+```text
+41/42 expected detections fired (97.6%)
+  S10 missed: AW-AG-004
+INFO agentwatch.cli: wrote lab/scenarios/coverage.json
+INFO agentwatch.cli: wrote docs/scenarios/coverage.md
+INFO agentwatch.cli: wrote docs/scenarios/index.md
+```
+
+A full run exits 1 when a miss has no `known_gaps` entry or coverage is
+below 90%; with `--check`, also when a scenario lost a detection or the
+committed report differs.
+
+`agentwatch scenario sandbox` and `agentwatch scenario victim` are hidden
+commands the container runs; both refuse to run outside the sandbox.
 
 ## `agentwatch analytics run`
 

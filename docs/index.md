@@ -18,8 +18,8 @@ ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
 | M1 | Telemetry collection and agent lineage | Done ([report](milestones/M1.md)) |
 | M2 | Claude Code hooks and mcp-tap | Done ([report](milestones/M2.md)) |
 | M3 | SIEM lab and pipeline | Done ([report](milestones/M3.md)) |
-| M4 | Detection rules v1 and test harness | Planned |
-| M5 | Attack lab and scenarios | Planned |
+| M4 | Detection rules v1 and test harness | Done ([report](milestones/M4.md)) |
+| M5 | Attack lab and scenarios | Done ([report](milestones/M5.md)) |
 | M6 | False-positive tuning | Planned |
 | M7 | Coverage, docs and publication | Planned |
 
@@ -33,6 +33,10 @@ ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
   CLI, including live collection with `eslogger` and Tetragon.
 - [Search lab](lab.md): OpenSearch, Dashboards and Vector in one command
   (`make lab-up`), with the "Agent activity overview" dashboard.
+- [Detection rules](rules/index.md): every rule with its mapping, tests and
+  tuning notes.
+- [Attack lab](attack-lab.md): ten attack scenarios run in a sandbox, and the
+  [coverage report](scenarios/coverage.md) of which detections fire.
 - [Event schema](schema.md): the common event format every source is
   normalised into.
 - [Development](development.md) for the quality gates and how to add a rule.

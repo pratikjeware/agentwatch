@@ -14,9 +14,11 @@
 | Claude Code | 2.1.335 (CLI, or bundled in the Claude desktop app) | Hook logger (M2) | Hooks need no extra install |
 | Docker Engine + Compose v2 | Engine 29.9, Compose 5.7 (Docker Desktop or Colima on macOS) | Search lab (M3) | 6 GB of memory for the Docker VM |
 | OpenSSL or LibreSSL | any recent (`openssl` command) | Search lab (M3) | Built into macOS |
-| make | GNU make 3.81 or later | Search lab (M3) | Xcode Command Line Tools on macOS |
+| make | GNU make 3.81 or later | Search lab (M3), attack lab (M5) | Xcode Command Line Tools on macOS |
+| Docker Engine | 29.x (Buildx with BuildKit) | Attack lab (M5) | strace, git and ssh-keygen run inside the image, not on the host |
+| Ollama | optional | Attack lab live-model runs (M5) | Not needed for the scripted scenarios or CI |
 
-Later milestones add osquery (inventory snapshots), Ollama (M5 victim agent) and UTM, VirtualBox or Multipass for the
+Later milestones add osquery (inventory snapshots) and UTM, VirtualBox or Multipass for the
 Linux VM. Each milestone's report lists the exact versions it was tested with.
 
 ## Install
@@ -64,6 +66,21 @@ make lab-up            # first run downloads about 1.5 GB of images
 On Linux, install Docker Engine with the Compose plugin and add yourself to
 the `docker` group. OpenSearch runs in single-node mode, so the
 `vm.max_map_count` bootstrap check does not apply.
+
+## Attack lab (M5)
+
+The attack lab needs only Docker ([attack lab](attack-lab.md)). The first
+`make scenarios` builds the sandbox image (Ubuntu 24.04 with strace, git and
+openssh-client, about 460 MB) and creates the internal Docker network
+`agentwatch-attack-lab`:
+
+```bash
+docker info                 # should print a Server section
+make scenarios              # about 4 minutes for S01-S10
+```
+
+Behind a TLS-intercepting proxy, pass its CA bundle to the image build:
+`uv run agentwatch scenario run --build-ca /path/to/ca.pem`.
 
 ## macOS notes
 

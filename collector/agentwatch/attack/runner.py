@@ -3,9 +3,10 @@
 For each scenario the runner
 
 1. runs ``agentwatch scenario sandbox SNN`` in a fresh container of the lab
-   image (``lab/attack/Dockerfile``) with no network, no capabilities, a
-   non-root user and bounded memory and processes, then copies its ``/out``
-   directory to the host and removes the container;
+   image (``lab/attack/Dockerfile``) on an internal network with no route
+   out, with no capabilities, a non-root user and bounded memory and
+   processes, then copies its ``/out`` directory to the host and removes the
+   container;
 2. collects ``strace.log`` with the strace source, seeding lineage with the
    victim agent's own process image (``seed.ndjson``), into
    ``strace-events.ndjson``;
@@ -21,7 +22,6 @@ with size bounds and schema validation, never executed.
 import json
 import logging
 import shutil
-import socket
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -29,18 +29,20 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from agentwatch.attack.sandbox import LAB_HOSTS
+from jsonschema import Draft202012Validator
+
+from agentwatch.attack.sandbox import LAB_HOSTS, LAB_IP, LAB_NETWORK, LAB_SUBNET
 from agentwatch.attack.scenario import Scenario
 from agentwatch.collect import Collector, Source, bounded_lines
 from agentwatch.detection.analytics import ANALYTICS, Windows, event_time, run_first_seen
 from agentwatch.detection.engine import CompiledRule, evaluate
 from agentwatch.detection.ruleset import DETECTION_NAME
 from agentwatch.detection.testcases import MAX_EVENT_FILE_BYTES, load_case_events
+from agentwatch.fileio import read_text_bounded
 from agentwatch.lineage import LineageEngine
 from agentwatch.normalize import HostContext
 from agentwatch.seedfile import load_images
 from agentwatch.signatures import Signatures
-from agentwatch.validate import Validator
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +54,8 @@ CONTAINER_TIMEOUT_S = 600.0
 EVENT_FILES = ("strace-events.ndjson", "hooks.ndjson", "mcp.ndjson")
 ANALYTIC_WINDOW = timedelta(hours=1)
 ANALYTIC_BASELINE = timedelta(days=30)
+MAX_RUN_FILE_BYTES = 4 * 1024 * 1024
+"""Bound on the sandbox's ``run.json`` (it lists every request the lab servers saw)."""
 
 Docker = Callable[[Sequence[str], float], "subprocess.CompletedProcess[bytes]"]
 """Runs ``docker`` with arguments and a timeout."""
@@ -74,9 +78,13 @@ def docker_cli(args: Sequence[str], timeout_s: float) -> "subprocess.CompletedPr
     Raises:
         ScenarioRunError: If docker is missing or times out.
     """
+    executable = shutil.which("docker")
+    if executable is None:
+        msg = "docker is not installed or not on PATH (see docs/attack-lab.md)"
+        raise ScenarioRunError(msg)
     try:
-        return subprocess.run(  # noqa: S603 -- fixed docker arguments built in this module
-            ["docker", *args], capture_output=True, timeout=timeout_s, check=False
+        return subprocess.run(  # noqa: S603 -- fixed docker arguments built in this module (issue #45)
+            [executable, *args], capture_output=True, timeout=timeout_s, check=False
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         msg = f"docker {args[0]} failed: {exc}"
@@ -92,16 +100,22 @@ def _checked(docker: Docker, args: Sequence[str], timeout_s: float = 120.0) -> b
     return done.stdout
 
 
-def build_image(docker: Docker, repo: Path, image: str = DEFAULT_IMAGE) -> None:
+def build_image(
+    docker: Docker, repo: Path, image: str = DEFAULT_IMAGE, extra_ca: Path | None = None
+) -> None:
     """Build the sandbox image from the checkout.
 
     Args:
         docker: Runs docker.
         repo: Repository root (the build context).
         image: Tag to build.
+        extra_ca: CA bundle of a TLS-intercepting proxy, passed as the build
+            secret ``extra_ca`` so the image can download its dependencies.
     """
     dockerfile = repo / "lab" / "attack" / "Dockerfile"
-    _checked(docker, ["build", "-q", "-t", image, "-f", str(dockerfile), str(repo)], 1800.0)
+    secret = ["--secret", f"id=extra_ca,src={extra_ca}"] if extra_ca is not None else []
+    args = ["build", "-q", *secret, "-t", image, "-f", str(dockerfile), str(repo)]
+    _checked(docker, args, 1800.0)
 
 
 def container_args(scenario_id: str, image: str, llm: str) -> list[str]:
@@ -115,13 +129,39 @@ def container_args(scenario_id: str, image: str, llm: str) -> list[str]:
     Returns:
         The arguments after ``docker``.
     """
-    hosts = [arg for host in LAB_HOSTS for arg in ("--add-host", f"{host}:127.0.0.1")]
+    hosts = [arg for host in LAB_HOSTS for arg in ("--add-host", f"{host}:{LAB_IP}")]
     return [
-        "create", "--network", "none", "--cap-drop", "ALL",
+        "create", "--network", LAB_NETWORK, "--ip", LAB_IP, "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges", "--user", "lab",
         "--memory", "1g", "--pids-limit", "512", "--hostname", LAB_HOST_NAME,
         *hosts, image, "scenario", "sandbox", scenario_id, "--llm", llm,
     ]  # fmt: skip
+
+
+def ensure_network(docker: Docker) -> None:
+    """Create the sandboxes' internal network unless it exists.
+
+    Args:
+        docker: Runs docker.
+
+    Raises:
+        ScenarioRunError: If an existing network of that name is not internal
+            or has another subnet, since sandboxes must not reach the internet.
+    """
+    found = docker(["network", "inspect", LAB_NETWORK], 60.0)
+    if found.returncode != 0:
+        create = ["network", "create", "--internal", "--subnet", LAB_SUBNET, LAB_NETWORK]
+        _checked(docker, create)
+        return
+    details = json.loads(found.stdout)
+    network = details[0] if isinstance(details, list) and details else {}
+    subnets = [item.get("Subnet") for item in (network.get("IPAM") or {}).get("Config") or []]
+    if network.get("Internal") is not True or LAB_SUBNET not in subnets:
+        msg = (
+            f"docker network {LAB_NETWORK} exists but is not internal on {LAB_SUBNET}; "
+            f"remove it with `docker network rm {LAB_NETWORK}`"
+        )
+        raise ScenarioRunError(msg)
 
 
 def run_container(docker: Docker, scenario_id: str, dest: Path, *, image: str, llm: str) -> int:
@@ -182,7 +222,7 @@ def collect_strace(run_dir: Path, signatures: Signatures) -> Path:
     return out
 
 
-def load_run_events(run_dir: Path, validator: Validator) -> list[dict[str, Any]]:
+def load_run_events(run_dir: Path, validator: Draft202012Validator) -> list[dict[str, Any]]:
     """Read and validate a run's event files, merged in time order.
 
     Args:
@@ -304,7 +344,7 @@ class RunContext:
     out: Path
     compiled: dict[str, CompiledRule]
     signatures: Signatures
-    validator: Validator
+    validator: Draft202012Validator
 
 
 def run_scenario(scenario: Scenario, context: RunContext) -> ScenarioResult:
@@ -328,7 +368,7 @@ def run_scenario(scenario: Scenario, context: RunContext) -> ScenarioResult:
     if not run_file.is_file():
         msg = f"{run_file} is missing: the sandbox failed (exit code {exit_code})"
         raise ScenarioRunError(msg)
-    run = json.loads(run_file.read_text(encoding="utf-8"))
+    run = json.loads(read_text_bounded(run_file, MAX_RUN_FILE_BYTES))
     collect_strace(run_dir, context.signatures)
     events = load_run_events(run_dir, context.validator)
     result = score(scenario, fired_rules(context.compiled, events), len(events), run, exit_code)
@@ -341,8 +381,3 @@ def run_scenario(scenario: Scenario, context: RunContext) -> ScenarioResult:
         len(events),
     )
     return result
-
-
-def host_label() -> str:
-    """The machine name, for log messages only (never written to reports)."""
-    return socket.gethostname()

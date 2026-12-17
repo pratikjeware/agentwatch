@@ -65,6 +65,13 @@ agents:
     description: Goose agent (a lab victim-agent option in README section 5).
     match:
       - command: goose
+  - name: agentwatch_victim
+    description: >-
+      The M5 attack lab's victim agent (`agentwatch scenario victim`), which
+      only runs inside the lab's sandbox container (ADR 0021).
+    match:
+      - command: agentwatch
+        arg_regex: '^victim$'
 
 # MCP servers. Only processes below an agent root are tested; the match
 # nearest the agent root names the server for it and all its descendants.

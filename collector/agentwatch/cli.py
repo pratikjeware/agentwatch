@@ -36,6 +36,7 @@ from typing import Annotated, Literal, TextIO
 import typer
 
 from agentwatch import __version__
+from agentwatch.attack.cli import scenario_app
 from agentwatch.backlog import BacklogError, Rule, load_backlog, parse_backlog_file
 from agentwatch.catalog import Catalog, CatalogError
 from agentwatch.cliutil import CheckOption, fail_on, write_or_check
@@ -121,6 +122,7 @@ app.add_typer(hook_app, name="hook")
 app.add_typer(lab_app, name="lab")
 app.add_typer(mappings_app, name="mappings")
 app.add_typer(rules_app, name="rules")
+app.add_typer(scenario_app, name="scenario")
 app.add_typer(schema_app, name="schema")
 
 BacklogOption = Annotated[

@@ -31,10 +31,21 @@ detection:
     agent.depth: 0
   transcript:
     file.path|contains: '/.claude/projects/'
-  condition: agent_context and log_removed and not (agent_root and transcript)
+  filter_sqlite_journal:
+    file.operation: 'delete'
+    file.path|endswith:
+      - '.sqlite-journal'
+      - '.sqlite-wal'
+      - '.sqlite-shm'
+  condition: >-
+    agent_context and log_removed and not (agent_root and transcript) and not filter_sqlite_journal
 falsepositives:
   - 'Claude Code removes transcripts older than cleanupPeriodDays itself (excluded: the agent root process)'
   - 'The user asked the agent to clean up old logs'
+  - >-
+    SQLite deletes its rollback journal after every commit, so mcp-tap (which runs under the
+    agent) removes ~/.agentwatch/mcp-tools.sqlite-journal all the time (excluded: SQLite journal,
+    WAL and shared-memory files; found by the M5 attack lab)
 level: high
 tuning:
   - 'Keep AgentWatch logs outside paths that an agent''s own clean-up touches.'

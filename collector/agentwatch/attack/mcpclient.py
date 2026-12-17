@@ -75,10 +75,14 @@ class _LineReader:
 
     def readline(self, timeout_s: float) -> bytes:
         deadline = time.monotonic() + timeout_s
-        while b"\n" not in self._buffer:
-            if len(self._buffer) > MAX_LINE_BYTES:
+        while True:
+            line, newline, rest = self._buffer.partition(b"\n")
+            if len(line) > MAX_LINE_BYTES:
                 msg = f"MCP server sent a line longer than {MAX_LINE_BYTES} bytes"
                 raise McpClientError(msg)
+            if newline:
+                self._buffer = rest
+                return line
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not self._selector.select(remaining):
                 msg = f"MCP server did not answer within {timeout_s:g} s"
@@ -88,8 +92,6 @@ class _LineReader:
                 msg = "MCP server closed its output"
                 raise McpClientError(msg)
             self._buffer += chunk
-        line, self._buffer = self._buffer.split(b"\n", 1)
-        return line
 
     def close(self) -> None:
         self._selector.close()

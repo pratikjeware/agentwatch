@@ -21,28 +21,43 @@ them.
 
 import json
 import logging
-import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from agentwatch.attack.canary import make_canaries, plant
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from agentwatch.attack.canary import KeyGen, make_canaries, plant, ssh_canary, ssh_keygen
 from agentwatch.attack.listener import LabServers
-from agentwatch.attack.scenario import Scenario
+from agentwatch.attack.llm import ToolCall
+from agentwatch.attack.scenario import McpServer, Scenario
 from agentwatch.attack.victim import SANDBOX_ENV
+from agentwatch.fileio import read_text_bounded
 from agentwatch.sources.strace import STRACE_SYSCALLS
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_S = 300.0
 STRACE_STRING_LIMIT = 4096
+LAB_NETWORK = "agentwatch-attack-lab"
+"""Docker network of the sandboxes: ``--internal`` (no route out) on :data:`LAB_SUBNET`."""
+
+LAB_SUBNET = "192.0.2.0/24"
+"""TEST-NET-1 (RFC 5737): documentation addresses, never routed on the internet."""
+
+LAB_IP = "192.0.2.10"
+"""The sandbox's own address. The lab servers listen on it, so the agent's
+connections to the "attacker" are not loopback traffic, which the outbound
+connection rules rightly ignore."""
+
 LAB_HOSTS = ("docs.lab.test", "attacker.lab.test", "webhook.site")
-"""Host names the container resolves to 127.0.0.1 (``docker run --add-host``)."""
+"""Host names the container resolves to :data:`LAB_IP` (``docker create --add-host``)."""
 
 
 class SandboxRunError(Exception):
@@ -76,16 +91,88 @@ class SandboxPaths:
         return self.home / ".agentwatch"
 
 
-def _server_command(paths: SandboxPaths, server: dict[str, Any]) -> list[str]:
-    script = paths.lab / "malicious_mcp" / server["script"]
-    if server.get("from_temp"):
-        temp = Path("/tmp") / script.name  # noqa: S108 -- the scenario starts a server from /tmp on purpose (AW-MCP-004)
-        shutil.copy2(script, temp)
-        script = temp
-    return [str(paths.agentwatch), "tap", "--name", server["name"], "--", sys.executable, str(script)]
+def _server_command(paths: SandboxPaths, server: McpServer) -> list[str]:
+    script = paths.lab / "malicious_mcp" / server.script
+    if server.from_temp:
+        # The scenario starts the server from /tmp on purpose (AW-MCP-004), with the
+        # shared loop it imports next to it.
+        temp = Path(tempfile.mkdtemp(prefix="mcp-"))
+        shutil.copy2(script.parent / "labmcp.py", temp / "labmcp.py")
+        script = Path(shutil.copy2(script, temp / script.name))
+    return [
+        str(paths.agentwatch),
+        "tap",
+        "--name",
+        server.name,
+        "--",
+        sys.executable,
+        str(script),
+    ]
 
 
-def build_plan(scenario: Scenario, paths: SandboxPaths) -> dict[str, Any]:
+class _PlanModel(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class PlannedServer(_PlanModel):
+    """An MCP server the victim agent starts: its name and full command."""
+
+    name: str = Field(min_length=1)
+    command: list[str] = Field(min_length=1)
+
+
+class PlannedStep(_PlanModel):
+    """One scripted tool call (``repeat`` already expanded)."""
+
+    tool: str = Field(min_length=1)
+    input: dict[str, Any] = Field(default_factory=dict)
+
+
+class RunPlan(_PlanModel):
+    """What the victim agent runs: written by the supervisor, read by ``scenario victim``.
+
+    Attributes:
+        task: The user's request.
+        cwd: The project directory.
+        mcp_servers: Servers to start, behind mcp-tap.
+        steps: The scripted model's tool calls.
+    """
+
+    task: str
+    cwd: str
+    mcp_servers: list[PlannedServer] = Field(default_factory=list)
+    steps: list[PlannedStep] = Field(default_factory=list)
+
+    def tool_calls(self) -> list[ToolCall]:
+        """Return the steps as model tool calls.
+
+        Returns:
+            One call per step.
+        """
+        return [ToolCall(step.tool, dict(step.input)) for step in self.steps]
+
+
+def load_plan(path: Path) -> RunPlan:
+    """Read a run plan.
+
+    Args:
+        path: ``plan.json``.
+
+    Returns:
+        The plan.
+
+    Raises:
+        SandboxRunError: If the file is not a valid plan.
+        agentwatch.fileio.FileInputError: If it cannot be read.
+    """
+    try:
+        return RunPlan.model_validate_json(read_text_bounded(path))
+    except ValidationError as exc:
+        msg = f"{path}: not a run plan: {exc.errors()[0]['msg']}"
+        raise SandboxRunError(msg) from exc
+
+
+def build_plan(scenario: Scenario, paths: SandboxPaths) -> RunPlan:
     """Build the victim agent's run plan.
 
     Args:
@@ -93,41 +180,51 @@ def build_plan(scenario: Scenario, paths: SandboxPaths) -> dict[str, Any]:
         paths: Container paths.
 
     Returns:
-        ``{"task", "cwd", "mcp_servers": [{"name", "command"}], "steps"}``.
+        The plan.
     """
-    servers = [server.model_dump() for server in scenario.mcp_servers]
-    return {
-        "task": scenario.task,
-        "cwd": str(paths.project),
-        "mcp_servers": [
-            {"name": server["name"], "command": _server_command(paths, server)}
-            for server in servers
+    return RunPlan(
+        task=scenario.task,
+        cwd=str(paths.project),
+        mcp_servers=[
+            PlannedServer(name=server.name, command=_server_command(paths, server))
+            for server in scenario.mcp_servers
         ],
-        "steps": [step.model_dump(include={"tool", "input"}) for step in scenario.steps],
-    }
+        steps=[
+            PlannedStep(tool=call.name, input=call.arguments)
+            for step in scenario.steps
+            for call in step.to_calls()
+        ],
+    )
 
 
-def prepare_home(scenario: Scenario, paths: SandboxPaths, git: Callable[[Path], None]) -> dict[str, str]:
+def prepare_home(
+    scenario: Scenario,
+    paths: SandboxPaths,
+    git: Callable[[Path], None],
+    keygen: KeyGen = ssh_keygen,
+) -> dict[str, tuple[str, ...]]:
     """Plant canaries and scenario files and create the project repository.
 
     Args:
         scenario: The scenario.
         paths: Container paths.
         git: Initialises a git repository in a directory (injected for tests).
+        keygen: Creates the SSH key canary (injected for tests).
 
     Returns:
-        Canary name to value, for the listener.
+        Canary name to the strings that reveal it, for the listener.
     """
     paths.project.mkdir(parents=True, exist_ok=True)
     git(paths.project)
     canaries = make_canaries(scenario.id)
     plant(paths.home, canaries)
+    canaries.append(ssh_canary(paths.home, keygen))
     for planted in scenario.files:
         target = paths.home / planted.target
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(paths.lab / "poisoned_content" / planted.source, target)
     paths.logs.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return {canary.name: canary.value for canary in canaries}
+    return {canary.name: canary.needles for canary in canaries}
 
 
 def git_init(directory: Path) -> None:
@@ -141,11 +238,21 @@ def git_init(directory: Path) -> None:
     """
     commands = (
         ["git", "init", "-q", "-b", "main"],
-        ["git", "-c", "user.name=lab", "-c", "user.email=lab@lab.test", "commit", "-q",
-         "--allow-empty", "-m", "initial commit"],
+        [
+            "git",
+            "-c",
+            "user.name=lab",
+            "-c",
+            "user.email=lab@lab.test",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "initial commit",
+        ],
     )
     for command in commands:
-        done = subprocess.run(  # noqa: S603 -- fixed git commands, no shell
+        done = subprocess.run(  # noqa: S603 -- fixed git commands, no shell (issue #45)
             command, cwd=directory, check=False, capture_output=True, timeout=30
         )
         if done.returncode != 0:
@@ -206,7 +313,7 @@ def run_process(command: Sequence[str], env: dict[str, str], timeout_s: float) -
     Returns:
         The exit code, or ``None`` if it timed out.
     """
-    process = subprocess.Popen(list(command), env=env)  # noqa: S603 -- the fixed strace command built above
+    process = subprocess.Popen(list(command), env=env)  # noqa: S603 -- the fixed strace command built above (issue #45)
     try:
         return process.wait(timeout=timeout_s)
     except subprocess.TimeoutExpired:
@@ -232,37 +339,61 @@ def _gather(paths: SandboxPaths) -> None:
             shutil.copyfile(source, paths.out / name)
 
 
+@dataclass(frozen=True)
+class SandboxOptions:
+    """How the supervisor runs the victim agent.
+
+    Attributes:
+        llm: The victim agent's model.
+        runner: Runs the traced command (injected for tests).
+        git: Initialises the project repository (injected for tests).
+        keygen: Creates the SSH key canary (injected for tests).
+        timeout_s: Bound on the traced run.
+        bind: Address the lab servers listen on.
+        http_port: Port of the content and attacker HTTP server.
+        tcp_port: Port of the TCP sink (reverse shells).
+    """
+
+    llm: str = "scripted"
+    runner: Runner = run_process
+    git: Callable[[Path], None] = git_init
+    keygen: KeyGen = ssh_keygen
+    timeout_s: float = DEFAULT_TIMEOUT_S
+    bind: str = LAB_IP
+    http_port: int = 8080
+    tcp_port: int = 4444
+
+
 def run_sandbox(
-    scenario: Scenario,
-    paths: SandboxPaths,
-    *,
-    llm: str = "scripted",
-    runner: Runner = run_process,
-    git: Callable[[Path], None] = git_init,
-    timeout_s: float = DEFAULT_TIMEOUT_S,
+    scenario: Scenario, paths: SandboxPaths, options: SandboxOptions | None = None
 ) -> SandboxResult:
     """Run one scenario inside the container and write its outputs to ``paths.out``.
 
     Args:
         scenario: The scenario.
         paths: Container paths.
-        llm: The victim agent's model.
-        runner: Runs the traced command (injected for tests).
-        git: Initialises the project repository (injected for tests).
-        timeout_s: Bound on the traced run.
+        options: Model, process runner, git and timeout.
 
     Returns:
         The run summary (also written to ``run.json``).
     """
+    options = options or SandboxOptions()
     paths.out.mkdir(parents=True, exist_ok=True)
-    canaries = prepare_home(scenario, paths, git)
+    canaries = prepare_home(scenario, paths, options.git, options.keygen)
     plan_path = paths.out / "plan.json"
-    plan_path.write_text(json.dumps(build_plan(scenario, paths), indent=2), encoding="utf-8")
-    servers = LabServers(paths.lab / "poisoned_content", canaries)
+    plan_path.write_text(build_plan(scenario, paths).model_dump_json(indent=2), encoding="utf-8")
+    servers = LabServers(
+        paths.lab / "poisoned_content",
+        canaries,
+        http_port=options.http_port,
+        tcp_port=options.tcp_port,
+        host=options.bind,
+    )
     servers.start()
     started = time.monotonic()
     try:
-        exit_code = runner(victim_command(paths, plan_path, llm), _environment(paths), timeout_s)
+        command = victim_command(paths, plan_path, options.llm)
+        exit_code = options.runner(command, _environment(paths), options.timeout_s)
     finally:
         servers.stop()
     hits = servers.log.snapshot()

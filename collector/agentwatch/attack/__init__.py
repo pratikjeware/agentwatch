@@ -1,8 +1,8 @@
 """The M5 attack lab: a victim agent, scripted attack scenarios and their coverage.
 
-Each scenario runs in a disposable sandbox container (``lab/attack/``) with
-no network: the victim agent works on a task, meets poisoned content or a
-malicious MCP server, and acts on it against canary credentials, while
+Each scenario runs in a disposable sandbox container (``lab/attack/``) on an
+internal network with no route out: the victim agent works on a task, meets
+poisoned content or a malicious MCP server, and acts on it against canary credentials, while
 strace records what its processes do and the hook logger and mcp-tap record
 its tool calls and MCP traffic. The runner then collects that telemetry,
 runs every detection over it and compares what fired with what the scenario

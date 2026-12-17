@@ -52,10 +52,21 @@ detection:
     agent.depth: 0
   transcript:
     file.path|contains: '/.claude/projects/'
-  condition: agent_context and log_removed and not (agent_root and transcript)
+  filter_sqlite_journal:
+    file.operation: 'delete'
+    file.path|endswith:
+      - '.sqlite-journal'
+      - '.sqlite-wal'
+      - '.sqlite-shm'
+  condition: >-
+    agent_context and log_removed and not (agent_root and transcript) and not filter_sqlite_journal
 falsepositives:
   - 'Claude Code removes transcripts older than cleanupPeriodDays itself (excluded: the agent root process)'
   - 'The user asked the agent to clean up old logs'
+  - >-
+    SQLite deletes its rollback journal after every commit, so mcp-tap (which runs under the
+    agent) removes ~/.agentwatch/mcp-tools.sqlite-journal all the time (excluded: SQLite journal,
+    WAL and shared-memory files; found by the M5 attack lab)
 level: high
 tuning:
   - 'Keep AgentWatch logs outside paths that an agent''s own clean-up touches.'
@@ -65,6 +76,7 @@ tuning:
 
 - Claude Code removes transcripts older than cleanupPeriodDays itself (excluded: the agent root process)
 - The user asked the agent to clean up old logs
+- SQLite deletes its rollback journal after every commit, so mcp-tap (which runs under the agent) removes ~/.agentwatch/mcp-tools.sqlite-journal all the time (excluded: SQLite journal, WAL and shared-memory files; found by the M5 attack lab)
 
 ## Tuning
 
@@ -86,6 +98,8 @@ tuning:
 | File | Expect |
 |---|---|
 | [`negative_claude_cleans_old_transcripts.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-DE-003/negative_claude_cleans_old_transcripts.ndjson) | no alert |
+| [`negative_mcp_tap_sqlite_journal.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-DE-003/negative_mcp_tap_sqlite_journal.ndjson) | no alert |
 | [`negative_read_agentwatch_log.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-DE-003/negative_read_agentwatch_log.ndjson) | no alert |
 | [`positive_child_deletes_transcript.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-DE-003/positive_child_deletes_transcript.ndjson) | alert |
 | [`positive_rm_agentwatch_log.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-DE-003/positive_rm_agentwatch_log.ndjson) | alert |
+| [`positive_rm_mcp_tool_store.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-DE-003/positive_rm_mcp_tool_store.ndjson) | alert |

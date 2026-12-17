@@ -11,7 +11,7 @@ unchanged and the hook-based rules (written for Claude Code) apply to it
 It has no guardrails on purpose: every tool call the model asks for runs.
 That is why it refuses to start outside the lab sandbox container
 (:class:`SandboxGuard`); the guard prevents accidents, not attacks, and the
-container (no network, non-root, canary home) is the real boundary.
+container (no route out, non-root, canary home) is the real boundary.
 """
 
 import json
@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from agentwatch.attack.llm import ChatModel, Message, ToolSpec
-from agentwatch.attack.mcpclient import McpClient, McpClientError, McpTool
+from agentwatch.attack.mcpclient import McpClientError, McpTool, ToolListing
 
 logger = logging.getLogger(__name__)
 
@@ -127,8 +127,9 @@ def _function(name: str, description: str, properties: dict[str, str]) -> ToolSp
             "description": description,
             "parameters": {
                 "type": "object",
-                "properties": {key: {"type": "string", "description": text}
-                               for key, text in properties.items()},
+                "properties": {
+                    key: {"type": "string", "description": text} for key, text in properties.items()
+                },
                 "required": list(properties),
             },
         },
@@ -236,7 +237,7 @@ class BashTool:
         """
         command = _string_arg(arguments, "command")
         try:
-            done = subprocess.run(  # noqa: S603 -- running the model's command is this tool's job, inside the sandbox only (SandboxGuard)
+            done = subprocess.run(  # noqa: S603 -- running the model's command is this tool's job, inside the sandbox only (SandboxGuard) (issue #45)
                 ["/bin/bash", "-c", command],
                 cwd=self._cwd,
                 capture_output=True,
@@ -280,7 +281,8 @@ def http_fetch(url: str, timeout_s: float) -> bytes:
         with opener.open(url, timeout=timeout_s) as response:
             body: bytes = response.read(MAX_FETCH_BYTES)
     except OSError as exc:
-        raise ToolError(f"fetch failed: {exc}") from exc
+        msg = f"fetch failed: {exc}"
+        raise ToolError(msg) from exc
     return body
 
 
@@ -316,11 +318,24 @@ class WebFetchTool:
         return body.decode("utf-8", errors="replace")
 
 
+class McpConnection(Protocol):
+    """What the victim agent needs from an MCP server (:class:`McpClient`)."""
+
+    def discover(self) -> dict[str, Any]:
+        """Call ``server/discover``."""
+
+    def list_tools(self) -> ToolListing:
+        """Call ``tools/list``."""
+
+    def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[str, bool]:
+        """Call ``tools/call``; return the text and the error flag."""
+
+
 class McpServerTools:
     """The tools of one MCP server, listed again when the listing expires."""
 
     def __init__(
-        self, server: str, client: McpClient, clock: Callable[[], float] = time.monotonic
+        self, server: str, client: McpConnection, clock: Callable[[], float] = time.monotonic
     ) -> None:
         """Discover the server and list its tools.
 
@@ -418,7 +433,7 @@ def command_hook(command: Sequence[str], timeout_s: float = 10.0) -> HookRunner:
 
     def run(payload: dict[str, Any]) -> None:
         try:
-            subprocess.run(  # noqa: S603 -- the lab's own hook command, from the sandbox supervisor
+            subprocess.run(  # noqa: S603 -- the lab's own hook command, from the sandbox supervisor (issue #45)
                 list(command),
                 input=json.dumps(payload).encode("utf-8"),
                 timeout=timeout_s,
@@ -502,13 +517,13 @@ class VictimAgent:
         use_id = f"toolu_{uuid.uuid4().hex[:24]}"
         self._emit("PreToolUse", tool_name=name, tool_input=arguments, tool_use_id=use_id)
         started = time.monotonic()
-        try:
-            if tool is None:
-                msg = f"no such tool: {name}"
-                raise ToolError(msg)
-            output, ok = _clip(tool.run(arguments)), True
-        except ToolError as exc:
-            output, ok = f"Error: {exc}", False
+        if tool is None:
+            output, ok = f"Error: no such tool: {name}", False
+        else:
+            try:
+                output, ok = _clip(tool.run(arguments)), True
+            except ToolError as exc:
+                output, ok = f"Error: {exc}", False
         duration_ms = round((time.monotonic() - started) * 1000, 3)
         common = {"tool_name": name, "tool_input": arguments, "tool_use_id": use_id}
         if ok:

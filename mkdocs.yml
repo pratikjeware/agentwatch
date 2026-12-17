@@ -53,10 +53,14 @@ nav:
   - Configuration: configuration.md
   - Event schema: schema.md
   - Search lab: lab.md
+  - Attack lab: attack-lab.md
   - Development: development.md
   - Evaluation: evaluation.md
   - Reference:
       - Detection backlog: reference/backlog.md
+      - Attack scenarios:
+          - Catalogue: scenarios/index.md
+          - Coverage report: scenarios/coverage.md
       - Detection rules:
           # BEGIN generated rule pages (agentwatch rules docs)
           - Overview: rules/index.md
@@ -117,9 +121,11 @@ nav:
       - 0018 Rule test harness and metadata: decisions/0018-rule-test-harness-and-metadata.md
       - 0019 Correlations, monitors and rule scope: decisions/0019-correlations-monitors-and-rule-scope.md
       - 0020 Scheduled first-seen analytics: decisions/0020-scheduled-first-seen-analytics.md
+      - 0021 Attack lab sandbox and strace sensor: decisions/0021-attack-lab-sandbox-and-strace-sensor.md
   - Milestones:
       - M0 Setup and research: milestones/M0.md
       - M1 Telemetry collection: milestones/M1.md
       - M2 Hooks and MCP tap: milestones/M2.md
       - M3 Search lab: milestones/M3.md
       - M4 Detection rules: milestones/M4.md
+      - M5 Attack lab: milestones/M5.md

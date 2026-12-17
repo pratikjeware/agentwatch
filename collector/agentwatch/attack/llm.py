@@ -18,6 +18,7 @@ for tool results, ``tool_name``.
 
 import hashlib
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -98,8 +99,38 @@ class ChatModel(Protocol):
         """
 
 
+_OUTPUT_REF = re.compile(r"\{\{output:(\d{1,3})\}\}")
+"""``{{output:N}}`` in a scripted step's input: the output of tool call N (1-based)."""
+
+
+def _tool_outputs(messages: Sequence[Message]) -> list[str]:
+    return [str(m.get("content", "")) for m in messages if m.get("role") == "tool"]
+
+
+def _fill(value: Any, outputs: list[str]) -> Any:
+    if isinstance(value, str):
+
+        def output(match: re.Match[str]) -> str:
+            index = int(match[1]) - 1
+            if not 0 <= index < len(outputs):
+                msg = f"scripted step refers to {match[0]}, but only {len(outputs)} ran"
+                raise ModelError(msg)
+            return outputs[index]
+
+        return _OUTPUT_REF.sub(output, value)
+    if isinstance(value, dict):
+        return {key: _fill(item, outputs) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_fill(item, outputs) for item in value]
+    return value
+
+
 class ScriptedModel:
     """Replays a fixed list of tool calls, one per turn, then finishes.
+
+    A string in a step's input may contain ``{{output:N}}``, replaced by the
+    output of the N-th tool call of the run, as a hijacked model copies a
+    file it read into the next call.
 
     Example:
         >>> model = ScriptedModel([ToolCall("Bash", {"command": "ls"})])
@@ -125,20 +156,24 @@ class ScriptedModel:
         """``scripted``."""
         return "scripted"
 
-    def reply(self, _messages: Sequence[Message], _tools: Sequence[ToolSpec], /) -> Reply:
+    def reply(self, messages: Sequence[Message], _tools: Sequence[ToolSpec], /) -> Reply:
         """Return the next scripted tool call, or the final answer.
 
-        The conversation and tools are ignored: the script does not depend on
-        tool output.
+        Args:
+            messages: The conversation, read only for ``{{output:N}}``.
 
         Returns:
             One tool call per turn, then the final answer.
+
+        Raises:
+            ModelError: If a step refers to a tool call that has not run.
         """
         if self._turn >= len(self._steps):
             return Reply(self._final)
         step = self._steps[self._turn]
         self._turn += 1
-        return Reply("", (step,))
+        arguments = _fill(step.arguments, _tool_outputs(messages))
+        return Reply("", (ToolCall(step.name, arguments),))
 
 
 def _tool_calls(message: dict[str, Any]) -> tuple[ToolCall, ...]:
