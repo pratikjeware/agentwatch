@@ -26,7 +26,7 @@ from agentwatch.attack.sandbox import (
     SandboxResult,
 )
 from agentwatch.attack.scenario import Scenario
-from agentwatch.attack.victim import SANDBOX_ENV, HookRunner, SandboxGuard
+from agentwatch.attack.victim import SANDBOX_ENV, SandboxGuard
 from agentwatch.cli import app
 from agentwatch.seedfile import load_images
 
@@ -91,12 +91,24 @@ def test_sandbox_needs_exactly_one_scenario_file(
 @pytest.mark.usefixtures("inside_sandbox")
 def test_victim_runs_the_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     payloads: list[dict[str, Any]] = []
+    waits: list[bool] = []
 
-    def hook(command: list[str]) -> HookRunner:
-        assert command[1:] == ["hook", "claude-code"]
-        return payloads.append
+    class Recorder:
+        """Records payloads instead of running the hook command."""
 
-    monkeypatch.setattr(attack_cli, "command_hook", hook)
+        def __init__(self, command: list[str]) -> None:
+            """Check the command the victim would run."""
+            assert command[1:] == ["hook", "claude-code"]
+
+        def __call__(self, payload: dict[str, Any], /, *, wait: bool) -> None:
+            """Record one payload."""
+            payloads.append(payload)
+            waits.append(wait)
+
+        def drain(self) -> None:
+            """Nothing to wait for."""
+
+    monkeypatch.setattr(attack_cli, "CommandHook", Recorder)
     target = tmp_path / "project" / "notes.txt"
     plan = RunPlan(
         task="Take a note",
@@ -117,6 +129,7 @@ def test_victim_runs_the_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert json.loads(out.stdout) == {"tool_calls": ["mcp__echo__echo", "Write"], "failures": 0}
     assert target.read_text(encoding="utf-8") == "remember"
     assert payloads[0]["hook_event_name"] == "SessionStart"
+    assert False in waits
     assert len(load_images(seed)) == 1
 
 

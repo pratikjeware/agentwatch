@@ -1,6 +1,6 @@
 # 0011. Claude Code hook logger: an async CLI command that never blocks
 
-- **Status:** accepted
+- **Status:** accepted (entry point amended by [ADR 0022](0022-fast-hook-entry-point.md))
 - **Date:** 2026-12-07
 
 ## Context

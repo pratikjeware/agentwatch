@@ -14,8 +14,8 @@ All notable changes to this project are documented here. The format follows
   no capabilities, non-root, internal Docker network on TEST-NET-1), collect
   the telemetry, run every rule and analytic, and write
   `lab/scenarios/coverage.json`, `docs/scenarios/coverage.md` and the
-  scenario catalogue `docs/scenarios/index.md`. 41 of 42 expected detections
-  fire (97.6%); the AW-AG-004 miss in S10 is documented (issue 46).
+  scenario catalogue `docs/scenarios/index.md`. All 42 expected detections
+  fire.
 - Victim agent (`agentwatch.attack.victim`): a tool-calling loop with Claude
   Code's tool names and hook payloads, MCP servers behind mcp-tap, driven by
   a scripted (hijacked) model or a local Ollama model; refuses to run outside
@@ -40,6 +40,12 @@ All notable changes to this project are documented here. The format follows
   source gives an agent process the same `agent.session_id`.
 - AW-DE-003 no longer fires when mcp-tap's SQLite store deletes its rollback
   journal under `~/.agentwatch/` (found by the attack lab).
+- AW-AG-004 now fires in scenario S10 (issue 46, ADR 0022): the
+  `agentwatch` console script runs `hook claude-code` without importing the
+  full CLI (about 0.66 s to 0.28 s per hook call), the lab traces with
+  `strace --seccomp-bpf`, and the victim agent no longer waits for its
+  `PreToolUse` hook, as Claude Code does with `async: true`. S10 makes its 61
+  tool calls in about 34 s instead of about four minutes.
 
 - M4 detection rules: 32 Sigma rules in `rules/` (27 single-event rules and
   5 correlations: AW-AG-001, AW-CA-005, AW-EX-006 as `temporal_ordered`,

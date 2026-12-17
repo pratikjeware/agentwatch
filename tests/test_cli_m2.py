@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from agentwatch import cli
+from agentwatch import cli, hookcli
 from agentwatch.cli import app
 from tests.conftest import write_yaml
 from tests.m2_helpers import img
@@ -30,6 +30,7 @@ def fake_chain(monkeypatch: pytest.MonkeyPatch) -> None:
         return full[:max_length]
 
     monkeypatch.setattr(cli, "process_chain", chain)
+    monkeypatch.setattr(hookcli, "process_chain", chain)
 
 
 def test_hook_appends_event_and_prints_nothing(tmp_path: Path) -> None:

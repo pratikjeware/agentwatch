@@ -272,7 +272,7 @@ def victim_command(paths: SandboxPaths, plan_path: Path, llm: str) -> list[str]:
         The argument list.
     """
     return [
-        "strace", "-f", "-ttt", "-yy", "-q", "-s", str(STRACE_STRING_LIMIT),
+        "strace", "-f", "--seccomp-bpf", "-ttt", "-yy", "-q", "-s", str(STRACE_STRING_LIMIT),
         "-e", f"trace={STRACE_SYSCALLS}", "-o", str(paths.out / "strace.log"), "--",
         str(paths.agentwatch), "scenario", "victim", "--plan", str(plan_path), "--llm", llm,
         "--seed-out", str(paths.out / "seed.ndjson"),

@@ -143,12 +143,14 @@ sequenceDiagram
 | `agentwatch.redact` | Secret redaction, then truncation, of every logged string |
 | `agentwatch.selflineage` | Attribute the running process from its ancestor chain |
 | `agentwatch.hooklog` | Hook I/O: bounded stdin, context, append; the settings block |
+| `agentwatch.hookcli` | The `agentwatch hook` commands and the console script's entry point, which runs a hook event without importing the full CLI ([ADR 0022](decisions/0022-fast-hook-entry-point.md)) |
 | `agentwatch.tap` | Proxy I/O: child process, two pumps, signals, exit status |
 | `agentwatch.eventlog` | Append-only logs: `flock` per line, `0600`, `O_NOFOLLOW` |
 | `agentwatch.toolstore` | SQLite table of first-seen tool definitions |
 
 Design records: [ADR 0011](decisions/0011-claude-code-hook-logger.md) (hook
-logger), [ADR 0012](decisions/0012-mcp-tap-transparent-stdio-proxy.md)
+logger), [ADR 0022](decisions/0022-fast-hook-entry-point.md) (fast hook entry
+point), [ADR 0012](decisions/0012-mcp-tap-transparent-stdio-proxy.md)
 (mcp-tap), [ADR 0013](decisions/0013-schema-v1-agent-native-fields.md) (schema
 fields).
 

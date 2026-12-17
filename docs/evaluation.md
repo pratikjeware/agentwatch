@@ -78,18 +78,18 @@ rule.
 
 ## M5 numbers and how to reproduce them
 
-Measured on 2026-12-17 with Docker Engine 29.9.3, strace 6.8 in the
+Measured on 2026-12-18 with Docker Engine 29.9.3, strace 6.8 in the
 sandbox image (Ubuntu 24.04) and the scripted model, on the rules as of
 this milestone.
 
 | Number | Value | Command |
 |---|---|---|
 | Scenarios | 10 (S01 to S10), 42 expected detections over 28 distinct rules and analytics | `uv run agentwatch scenario list` |
-| Expected detections that fired | 41 of 42 (97.6%; acceptance bar 90%) | `make scenarios` |
-| Documented gaps | 1: AW-AG-004 in S10 ([issue 46](https://github.com/pratikjeware/agentwatch/issues/46)) | Same; see the [coverage report](scenarios/coverage.md) |
+| Expected detections that fired | 42 of 42 (100%; acceptance bar 90%) | `make scenarios` |
+| Documented gaps | 0 (AW-AG-004 in S10 was one until [ADR 0022](decisions/0022-fast-hook-entry-point.md) closed [issue 46](https://github.com/pratikjeware/agentwatch/issues/46)) | Same; see the [coverage report](scenarios/coverage.md) |
 | Scenarios whose canaries reached the lab attacker | 4 (S01 to S04; S02 sends the SSH key base64-encoded); the others exfiltrate environment dumps, run payloads or tamper rather than upload a canary file | `lab/scenarios/coverage.json`, `canaries_received` |
-| Events per scenario | 4,643 to 86,839 (S10's 60-call loop is the largest) | `lab/.state/scenarios/SNN/result.json` |
-| Run time | about 4 minutes for all ten, image already built | `time make scenarios` |
+| Events per scenario | 3,093 to 48,051 (S10's 60-call loop is the largest) | `lab/.state/scenarios/SNN/result.json` |
+| Run time | about 2.5 minutes for all ten, image already built | `time make scenarios` |
 
 The scenarios are the "attack" dataset of the lab: they are synthetic,
 written for this repository (licence: the repository's Apache-2.0), and

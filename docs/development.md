@@ -214,6 +214,14 @@ events, so add one only when the event carries fields worth keeping:
    `uv run agentwatch hook settings --placeholder > hooks/settings.example.json`,
    and add tests in `tests/test_claude_hooks.py`.
 
+The `agentwatch hook` commands live in `agentwatch.hookcli`, not
+`agentwatch.cli`: the console script runs `agentwatch hook claude-code`
+through a small Typer app so a hook call does not import the rest of the CLI
+([ADR 0022](decisions/0022-fast-hook-entry-point.md)). Keep that module's
+imports light, and add any new `hook` subcommand there.
+`tests/test_hookcli.py` checks that the fast path never imports
+`agentwatch.cli`.
+
 ### Testing mcp-tap
 
 `tests/fixtures/mcp_echo_server.py` is a standard-library MCP server that

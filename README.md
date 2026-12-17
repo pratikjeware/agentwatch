@@ -33,8 +33,8 @@ OpenSearch Alerting monitors. M5 adds the [attack lab](docs/attack-lab.md):
 ten attack scenarios (poisoned pages and READMEs, malicious MCP servers,
 rug pulls, persistence, guardrail tampering, reverse shells) run against a
 victim agent in a locked-down Docker sandbox traced by strace, with a
-[coverage report](docs/scenarios/coverage.md): 41 of 42 expected
-detections fire (97.6%), and the one miss is a documented gap. See the
+[coverage report](docs/scenarios/coverage.md): all 42 expected
+detections fire. See the
 [M0](docs/milestones/M0.md), [M1](docs/milestones/M1.md),
 [M2](docs/milestones/M2.md), [M3](docs/milestones/M3.md),
 [M4](docs/milestones/M4.md) and [M5](docs/milestones/M5.md) reports.
@@ -552,7 +552,7 @@ The implemented rule is [`rules/credential_access/aw_ca_001_agent_reads_cloud_cr
 
 **Deliverable:** 10 reproducible scenarios + coverage report.
 **Acceptance:** ≥ 90% of expected detections fire; misses documented as gaps with issues.
-**Status:** met on 2026-12-17: 41 of 42 expected detections fire (97.6%); the miss (AW-AG-004 in S10, too slow under strace) is tracked in [issue 46](https://github.com/pratikjeware/agentwatch/issues/46) ([M5 report](docs/milestones/M5.md#acceptance-criteria)).
+**Status:** met on 2026-12-17 with 41 of 42 expected detections (97.6%); since 2026-12-18 all 42 fire, after [ADR 0022](docs/decisions/0022-fast-hook-entry-point.md) closed the AW-AG-004 gap in S10 ([issue 46](https://github.com/pratikjeware/agentwatch/issues/46); [M5 report](docs/milestones/M5.md#acceptance-criteria)).
 
 ---
 

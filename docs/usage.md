@@ -65,7 +65,7 @@ ADR 0021). Save the traced process first, so collection can attribute its
 events and give them the same `agent.session_id` as its hook events:
 
 ```bash
-strace -f -ttt -yy -q -s 4096 -o trace.log \
+strace -f --seccomp-bpf -ttt -yy -q -s 4096 -o trace.log \
   -e trace=execve,execveat,clone,clone3,fork,vfork,open,openat,creat,rename,renameat,renameat2,unlink,unlinkat,connect \
   -- my-agent
 uv run agentwatch collect --source strace --seed agent.ndjson -i trace.log --out events.ndjson
@@ -431,8 +431,7 @@ uv run agentwatch scenario run --check      # CI: fail on a regression or a stal
 Expected output (end of a full run):
 
 ```text
-41/42 expected detections fired (97.6%)
-  S10 missed: AW-AG-004
+42/42 expected detections fired (100.0%)
 INFO agentwatch.cli: wrote lab/scenarios/coverage.json
 INFO agentwatch.cli: wrote docs/scenarios/coverage.md
 INFO agentwatch.cli: wrote docs/scenarios/index.md

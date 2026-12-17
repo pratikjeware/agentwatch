@@ -8,19 +8,20 @@ sandbox, which is what :class:`SandboxGuard` checks.
 import json
 import logging
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from agentwatch.attack.listener import LabServers
-from agentwatch.attack.llm import ScriptedModel, ToolCall
+from agentwatch.attack.llm import Message, ModelError, Reply, ScriptedModel, ToolCall, ToolSpec
 from agentwatch.attack.mcpclient import McpClient, McpClientError, McpTool, ToolListing
 from agentwatch.attack.victim import (
     MAX_TOOL_OUTPUT,
     SANDBOX_ENV,
     BashTool,
+    CommandHook,
     McpServerTools,
     McpToolAdapter,
     ReadTool,
@@ -30,7 +31,6 @@ from agentwatch.attack.victim import (
     VictimAgent,
     WebFetchTool,
     WriteTool,
-    command_hook,
     http_fetch,
 )
 
@@ -195,17 +195,64 @@ def test_mcp_tool_errors_reach_the_model() -> None:
         bad.run({})
 
 
-def test_command_hook_pipes_the_payload(tmp_path: Path) -> None:
+def copy_stdin(out: Path) -> list[str]:
+    return [sys.executable, "-c", f"import sys; open({str(out)!r}, 'w').write(sys.stdin.read())"]
+
+
+def test_command_hook_pipes_the_payload_and_waits(tmp_path: Path) -> None:
     out = tmp_path / "payload.json"
-    script = f"import sys; open({str(out)!r}, 'w').write(sys.stdin.read())"
-    command_hook([sys.executable, "-c", script])({"hook_event_name": "SessionStart"})
+    CommandHook(copy_stdin(out))({"hook_event_name": "SessionStart"}, wait=True)
     assert json.loads(out.read_text(encoding="utf-8")) == {"hook_event_name": "SessionStart"}
+
+
+def test_command_hook_without_waiting_finishes_on_drain(tmp_path: Path) -> None:
+    out = tmp_path / "payload.json"
+    hook = CommandHook(copy_stdin(out))
+    hook({"hook_event_name": "PreToolUse"}, wait=False)
+    hook.drain()
+    assert json.loads(out.read_text(encoding="utf-8")) == {"hook_event_name": "PreToolUse"}
+    hook.drain()
 
 
 def test_command_hook_failures_are_logged(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
-        command_hook(["/nonexistent/hook"])({"hook_event_name": "PreToolUse"})
+        CommandHook(["/nonexistent/hook"])({"hook_event_name": "PreToolUse"}, wait=True)
     assert "hook PreToolUse failed" in caplog.text
+
+
+def test_command_hook_is_killed_after_its_timeout(caplog: pytest.LogCaptureFixture) -> None:
+    hook = CommandHook([sys.executable, "-c", "import time; time.sleep(30)"], timeout_s=0.2)
+    with caplog.at_level(logging.WARNING):
+        hook({"hook_event_name": "PreToolUse"}, wait=False)
+        hook.drain()
+    assert "hook PreToolUse timed out after 0.2 s" in caplog.text
+
+
+def test_command_hook_that_ignores_its_payload_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    # Larger than a pipe buffer, so the write is still going when the command exits.
+    payload = {"hook_event_name": "PostToolUse", "tool_response": "x" * 1_000_000}
+    with caplog.at_level(logging.WARNING):
+        CommandHook([sys.executable, "-c", "pass"])(payload, wait=True)
+    assert "hook PostToolUse exited before reading its payload" in caplog.text
+
+
+class RecordingHook:
+    """Records payloads and whether the agent waited for each."""
+
+    def __init__(self) -> None:
+        """Start empty."""
+        self.payloads: list[dict[str, Any]] = []
+        self.waited: list[bool] = []
+        self.drained = 0
+
+    def __call__(self, payload: dict[str, Any], /, *, wait: bool) -> None:
+        """Record one payload."""
+        self.payloads.append(payload)
+        self.waited.append(wait)
+
+    def drain(self) -> None:
+        """Count drains."""
+        self.drained += 1
 
 
 class EchoTool:
@@ -233,13 +280,14 @@ def test_agent_loop_emits_claude_code_hooks(tmp_path: Path) -> None:
         ToolCall("Echo", {"text": "x", "times": MAX_TOOL_OUTPUT + 1}),
         ToolCall("mcp__s__a", {}),
     ]
-    payloads: list[dict[str, Any]] = []
+    hook = RecordingHook()
+    payloads = hook.payloads
     server = McpServerTools("s", FakeClient(ToolListing((McpTool("a", ""),), 0)))
     agent = VictimAgent(
         ScriptedModel(steps, "All done."),
         [EchoTool()],
         [server],
-        hook=payloads.append,
+        hook=hook,
         cwd=tmp_path,
     )
     result = agent.run("do the task")
@@ -257,6 +305,10 @@ def test_agent_loop_emits_claude_code_hooks(tmp_path: Path) -> None:
     assert posts[2]["tool_response"].endswith("[... 1 more]")
     assert all(p["session_id"] == agent.session_id for p in payloads)
     assert all(p["permission_mode"] == "bypassPermissions" for p in payloads)
+    waited = dict(zip(events, hook.waited, strict=True))
+    assert waited["PreToolUse"] is False
+    assert waited["PostToolUse"] is True
+    assert hook.drained == 1
     failure = next(p for p in payloads if p["hook_event_name"] == "PostToolUseFailure")
     assert failure["error"] == "Error: nope"
 
@@ -268,3 +320,23 @@ def test_agent_stops_at_the_turn_limit_and_survives_a_dead_server(tmp_path: Path
     result = agent.run("loop", max_turns=2)
     assert result.turns == 2
     assert result.answer == ""
+
+
+class BrokenModel:
+    """A model whose endpoint fails."""
+
+    name = "broken"
+
+    def reply(self, _messages: Sequence[Message], _tools: Sequence[ToolSpec], /) -> Reply:
+        """Fail like an unreachable model server."""
+        msg = "model unreachable"
+        raise ModelError(msg)
+
+
+def test_agent_drains_hooks_when_the_model_fails(tmp_path: Path) -> None:
+    hook = RecordingHook()
+    agent = VictimAgent(BrokenModel(), [EchoTool()], hook=hook, cwd=tmp_path)
+    with pytest.raises(ModelError, match="model unreachable"):
+        agent.run("do the task")
+    assert [p["hook_event_name"] for p in hook.payloads] == ["SessionStart", "UserPromptSubmit"]
+    assert hook.drained == 1

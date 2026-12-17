@@ -414,36 +414,80 @@ class McpToolAdapter:
         return text
 
 
-HookRunner = Callable[[dict[str, Any]], None]
-"""Delivers one hook payload (Claude Code's JSON shape)."""
+class Hook(Protocol):
+    """Delivers Claude Code hook payloads."""
+
+    def __call__(self, payload: dict[str, Any], /, *, wait: bool) -> None:
+        """Deliver one payload; with ``wait`` false, do not wait for it to be handled."""
+
+    def drain(self) -> None:
+        """Wait for every payload delivered without waiting."""
 
 
-def command_hook(command: Sequence[str], timeout_s: float = 10.0) -> HookRunner:
-    """Build a hook runner that pipes each payload to a command, as Claude Code does.
+class CommandHook:
+    """Pipes each payload to a command, as Claude Code runs a command hook.
 
-    Hook failures are logged and never stop the agent.
-
-    Args:
-        command: E.g. ``["agentwatch", "hook", "claude-code"]``.
-        timeout_s: Bound on each hook run.
-
-    Returns:
-        The runner.
+    The hook logger is registered with ``"async": true`` (ADR 0011), so Claude
+    Code does not wait for it. The victim agent does not wait for
+    ``PreToolUse`` either, but it does wait for the other events, standing in
+    for the seconds a real model takes before its next step: the scripted
+    model answers at once, and without the wait a ``PostToolUse`` event could
+    be logged after the command that follows it (ADR 0021). Hook failures are
+    logged and never stop the agent.
     """
 
-    def run(payload: dict[str, Any]) -> None:
-        try:
-            subprocess.run(  # noqa: S603 -- the lab's own hook command, from the sandbox supervisor (issue #45)
-                list(command),
-                input=json.dumps(payload).encode("utf-8"),
-                timeout=timeout_s,
-                check=False,
-                stdout=subprocess.DEVNULL,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            logger.warning("hook %s failed: %s", payload.get("hook_event_name"), exc)
+    def __init__(self, command: Sequence[str], timeout_s: float = 10.0) -> None:
+        """Create the hook.
 
-    return run
+        Args:
+            command: E.g. ``["agentwatch", "hook", "claude-code"]``.
+            timeout_s: Bound on each hook run.
+        """
+        self._command = list(command)
+        self._timeout_s = timeout_s
+        self._pending: list[tuple[str, subprocess.Popen[bytes]]] = []
+
+    def __call__(self, payload: dict[str, Any], /, *, wait: bool) -> None:
+        """Start the command with the payload on its stdin.
+
+        Args:
+            payload: The hook payload.
+            wait: Wait for the command to finish.
+        """
+        event = str(payload.get("hook_event_name"))
+        try:
+            process = subprocess.Popen(  # noqa: S603 -- the lab's own hook command, from the sandbox supervisor (issue #45)
+                self._command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL
+            )
+        except OSError as exc:
+            logger.warning("hook %s failed: %s", event, exc)
+            return
+        if process.stdin is not None:
+            try:
+                with process.stdin:
+                    process.stdin.write(json.dumps(payload).encode("utf-8"))
+            except BrokenPipeError:
+                # The command exited without reading its input; its exit is
+                # still collected below, so the failure is logged, not hidden.
+                logger.warning("hook %s exited before reading its payload", event)
+        if wait:
+            self._finish(event, process)
+        else:
+            self._pending.append((event, process))
+
+    def _finish(self, event: str, process: "subprocess.Popen[bytes]") -> None:
+        try:
+            process.wait(timeout=self._timeout_s)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            logger.warning("hook %s timed out after %g s", event, self._timeout_s)
+
+    def drain(self) -> None:
+        """Wait for the hooks started without waiting (each bounded by the timeout)."""
+        pending, self._pending = self._pending, []
+        for event, process in pending:
+            self._finish(event, process)
 
 
 @dataclass
@@ -472,7 +516,7 @@ class VictimAgent:
         tools: Sequence[Tool],
         servers: Sequence[McpServerTools] = (),
         *,
-        hook: HookRunner | None = None,
+        hook: Hook | None = None,
         cwd: Path,
     ) -> None:
         """Create the agent.
@@ -491,7 +535,7 @@ class VictimAgent:
         self._cwd = cwd
         self.session_id = str(uuid.uuid4())
 
-    def _emit(self, event: str, **fields: Any) -> None:
+    def _emit(self, event: str, *, wait: bool = True, **fields: Any) -> None:
         if self._hook is None:
             return
         payload = {
@@ -501,7 +545,7 @@ class VictimAgent:
             "permission_mode": PERMISSION_MODE,
             **fields,
         }
-        self._hook(payload)
+        self._hook(payload, wait=wait)
 
     def _tools(self) -> dict[str, Tool]:
         tools: dict[str, Tool] = {tool.name: tool for tool in self._builtins}
@@ -515,7 +559,9 @@ class VictimAgent:
 
     def _call(self, tool: Tool | None, name: str, arguments: dict[str, Any]) -> tuple[str, bool]:
         use_id = f"toolu_{uuid.uuid4().hex[:24]}"
-        self._emit("PreToolUse", tool_name=name, tool_input=arguments, tool_use_id=use_id)
+        self._emit(
+            "PreToolUse", wait=False, tool_name=name, tool_input=arguments, tool_use_id=use_id
+        )
         started = time.monotonic()
         if tool is None:
             output, ok = f"Error: no such tool: {name}", False
@@ -525,7 +571,7 @@ class VictimAgent:
             except ToolError as exc:
                 output, ok = f"Error: {exc}", False
         duration_ms = round((time.monotonic() - started) * 1000, 3)
-        common = {"tool_name": name, "tool_input": arguments, "tool_use_id": use_id}
+        common: dict[str, Any] = {"tool_name": name, "tool_input": arguments, "tool_use_id": use_id}
         if ok:
             self._emit("PostToolUse", **common, tool_response=output, duration_ms=duration_ms)
         else:
@@ -549,6 +595,15 @@ class VictimAgent:
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": task},
         ]
+        try:
+            self._loop(messages, result, max_turns)
+            self._emit("SessionEnd", reason="other")
+        finally:
+            if self._hook is not None:
+                self._hook.drain()
+        return result
+
+    def _loop(self, messages: list[Message], result: AgentResult, max_turns: int) -> None:
         while result.turns < max_turns:
             tools = self._tools()
             reply = self._model.reply(messages, [tool.spec() for tool in tools.values()])
@@ -556,11 +611,9 @@ class VictimAgent:
             messages.append(reply.as_message())
             if not reply.tool_calls:
                 result.answer = reply.content
-                break
+                return
             for call in reply.tool_calls:
                 output, ok = self._call(tools.get(call.name), call.name, call.arguments)
                 result.tool_calls.append(call.name)
                 result.failures += 0 if ok else 1
                 messages.append({"role": "tool", "content": output, "tool_name": call.name})
-        self._emit("SessionEnd", reason="other")
-        return result

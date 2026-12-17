@@ -5,7 +5,8 @@ Commands:
 * ``collect`` (M1): read sensor output, tag events with the agent that caused
   them, and write common-schema NDJSON.
 * ``schema`` (M1): export the event JSON Schema and validate event files.
-* ``hook claude-code`` (M2): log one Claude Code hook event (run by Claude Code).
+* ``hook claude-code`` (M2): log one Claude Code hook event (run by Claude Code);
+  defined in :mod:`agentwatch.hookcli`, which also has its fast entry point.
 * ``tap`` (M2): proxy a stdio MCP server and log its JSON-RPC traffic.
 * ``lab`` (M3): set up the OpenSearch lab and replay event files into it.
 * ``rules`` (M4): validate, test, scan with and document the Sigma rules, and
@@ -44,18 +45,10 @@ from agentwatch.collect import CollectError, Collector, CollectStats, Source, bo
 from agentwatch.detection.cli import analytics_app, rules_app
 from agentwatch.eventlog import EventLog, EventLogError, default_path
 from agentwatch.fileio import FileInputError
-from agentwatch.hooklog import (
-    SETTINGS_PLACEHOLDER,
-    HookEnvironment,
-    HookError,
-    current_user,
-    hook_settings,
-    host_os,
-    log_hook,
-)
+from agentwatch.hookcli import SignaturesOption, current_host, global_options, hook_app
+from agentwatch.hooklog import current_user
 from agentwatch.lab.cli import lab_app
 from agentwatch.lineage import LineageEngine
-from agentwatch.logconfig import JsonFormatter, LogFormat, configure_logging
 from agentwatch.mcpconfig import McpConfigError, discover_config_files, load_servers
 from agentwatch.normalize import HostContext
 from agentwatch.redact import redact
@@ -63,7 +56,6 @@ from agentwatch.refresh import RefreshError, build_catalog, dump_catalog, load_a
 from agentwatch.render import issue_labels, render_backlog_page, render_issue
 from agentwatch.schema import (
     Agent,
-    Host,
     Process,
     render_json_schema,
 )
@@ -77,7 +69,6 @@ from agentwatch.signatures import (
     load_signatures,
 )
 from agentwatch.snapshot import process_chain, take_snapshot
-from agentwatch.sources.fields import SourceFormatError
 from agentwatch.sources.mcp_tap import McpTracker, TapContext
 from agentwatch.tap import Tap, TapError, TapOptions
 from agentwatch.toolstore import ToolStore, ToolStoreError
@@ -115,7 +106,6 @@ app = typer.Typer(
 backlog_app = typer.Typer(help="Validate and render the detection backlog.", no_args_is_help=True)
 mappings_app = typer.Typer(help="Maintain the pinned ATT&CK/ATLAS catalogue.", no_args_is_help=True)
 schema_app = typer.Typer(help="Export and check the common event schema.", no_args_is_help=True)
-hook_app = typer.Typer(help="Log agent hook events (run by the agent).", no_args_is_help=True)
 app.add_typer(analytics_app, name="analytics")
 app.add_typer(backlog_app, name="backlog")
 app.add_typer(hook_app, name="hook")
@@ -134,19 +124,7 @@ MappingsOption = Annotated[
 ]
 
 
-@app.callback()
-def main(
-    log_format: Annotated[
-        LogFormat, typer.Option("--log-format", help="Diagnostic log format.")
-    ] = LogFormat.TEXT,
-    verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Log debug detail.")] = False,
-) -> None:
-    """Configure logging for every sub-command.
-
-    Example:
-        agentwatch --log-format json backlog validate
-    """
-    configure_logging(log_format, logging.DEBUG if verbose else logging.INFO, sys.stderr)
+app.callback()(global_options)
 
 
 @app.command("version")
@@ -467,100 +445,6 @@ def schema_validate(
         raise typer.Exit(code=1)
 
 
-SignaturesOption = Annotated[
-    Path | None,
-    typer.Option(
-        "--signatures", help="Lineage signature YAML (default: built-in).", dir_okay=False
-    ),
-]
-
-
-def _host() -> Host:
-    return Host(name=socket.gethostname(), os=host_os())
-
-
-def _add_error_log(path: Path) -> None:
-    """Also write agentwatch log records to ``path`` as JSON lines (created ``0600``)."""
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600))
-    handler = logging.FileHandler(path, encoding="utf-8")
-    handler.setFormatter(JsonFormatter())
-    handler.setLevel(logging.WARNING)
-    logging.getLogger("agentwatch").addHandler(handler)
-
-
-@hook_app.command("claude-code")
-def hook_claude_code(
-    out: Annotated[
-        Path | None,
-        typer.Option(
-            "--out", help="Hook log to append to.", show_default="~/.agentwatch/hooks.ndjson"
-        ),
-    ] = None,
-    errors: Annotated[
-        Path | None,
-        typer.Option(
-            "--errors",
-            help="Where to also record failures, since Claude Code may not show them.",
-            show_default="~/.agentwatch/hook-errors.ndjson",
-        ),
-    ] = None,
-    signatures: SignaturesOption = None,
-) -> None:
-    """Log one Claude Code hook event (stdin) as an AgentWatch event.
-
-    Claude Code runs this for each hook in hooks/settings.example.json. It
-    never blocks the agent: failures are logged (stderr and --errors) and
-    the exit code stays 0. It reads no .env file or AGENTWATCH_* variable,
-    so a repository cannot redirect its log.
-
-    Example:
-        echo '{"hook_event_name":"SessionStart","session_id":"s1","cwd":"/tmp"}' \
-            | agentwatch hook claude-code --out /tmp/hooks.ndjson
-    """
-    out = out or default_path("hooks.ndjson")
-    try:
-        _add_error_log(errors or default_path("hook-errors.ndjson"))
-    except OSError as exc:
-        logger.warning("cannot open the hook error log: %s", exc.strerror)
-    try:
-        environment = HookEnvironment(
-            signatures=load_signatures(signatures or default_signatures_path()),
-            host=_host(),
-            user=current_user(),
-            chain=lambda: process_chain(os.getpid()),
-        )
-        event = log_hook(sys.stdin.buffer, out, environment)
-    except (HookError, SourceFormatError, EventLogError, SignatureError, FileInputError) as exc:
-        # Exit 0 on purpose: a detector must never block the agent (README M2, ADR 0011).
-        logger.error("hook event not logged: %s", exc)
-        return
-    logger.debug("hook event logged", extra={"action": event.event.action})
-
-
-@hook_app.command("settings")
-def hook_settings_command(
-    placeholder: Annotated[
-        bool,
-        typer.Option(
-            "--placeholder",
-            help=f"Use {SETTINGS_PLACEHOLDER} instead of this installation's path.",
-        ),
-    ] = False,
-) -> None:
-    """Print the Claude Code settings that register the hook logger.
-
-    Merge the printed "hooks" object into ~/.claude/settings.json (all
-    projects) or a project's .claude/settings.json. The command path is this
-    installation's agentwatch executable.
-
-    Example:
-        agentwatch hook settings > /tmp/agentwatch-hooks.json
-    """
-    executable = SETTINGS_PLACEHOLDER if placeholder else str(Path(sys.argv[0]).resolve())
-    typer.echo(json.dumps(hook_settings(executable), indent=2))
-
-
 def _tap_context(name: str, signatures: Signatures) -> TapContext:
     """Attribute the tap to its agent; the server (our child) inherits that lineage."""
     chain = process_chain(os.getpid())
@@ -575,7 +459,7 @@ def _tap_context(name: str, signatures: Signatures) -> TapContext:
             root_pid=found.root_pid,
             mcp_server=name,
         )
-    return TapContext(server=name, host=_host(), user=current_user(), agent=agent)
+    return TapContext(server=name, host=current_host(), user=current_user(), agent=agent)
 
 
 def _with_process(context: TapContext, pid: int, command: list[str]) -> TapContext:

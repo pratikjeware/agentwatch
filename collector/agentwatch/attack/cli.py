@@ -55,6 +55,7 @@ from agentwatch.attack.victim import (
     DEFAULT_MAX_TURNS,
     AgentResult,
     BashTool,
+    CommandHook,
     McpServerTools,
     ReadTool,
     SandboxError,
@@ -62,7 +63,6 @@ from agentwatch.attack.victim import (
     VictimAgent,
     WebFetchTool,
     WriteTool,
-    command_hook,
 )
 from agentwatch.cliutil import CheckOption, fail_on, write_or_check
 from agentwatch.detection.engine import EngineError, compile_rules
@@ -296,7 +296,7 @@ def _run_victim(plan: RunPlan, llm: str) -> AgentResult:
             _model(llm, steps),
             [ReadTool(), WriteTool(), BashTool(cwd), WebFetchTool()],
             servers,
-            hook=command_hook([sys.argv[0], "hook", "claude-code"]),
+            hook=CommandHook([sys.argv[0], "hook", "claude-code"]),
             cwd=cwd,
         )
         # A scripted run takes one turn per step plus the final answer.

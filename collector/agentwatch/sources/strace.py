@@ -2,7 +2,7 @@ r"""Parse strace output into observations (Linux, the M5 attack lab's sensor).
 
 The attack lab traces the victim agent with::
 
-    strace -f -ttt -yy -s 4096 -q -o trace.log \\
+    strace -f --seccomp-bpf -ttt -yy -s 4096 -q -o trace.log \\
         -e trace=execve,execveat,clone,clone3,fork,vfork,open,openat,creat,\\
     rename,renameat,renameat2,unlink,unlinkat,connect -- <agent command>
 
