@@ -302,6 +302,12 @@ def test_regressions() -> None:
     assert regressions({"rate": "x", "scenarios": []}, [result((["A"], []))]) == []
 
 
+def test_an_unchanged_run_with_a_rounded_rate_is_no_regression() -> None:
+    same = [result((["A", "B", "C"], ["A", "B"]))]
+    assert summary(same)["rate"] == 0.6667
+    assert regressions(summary(same), same) == []
+
+
 def test_scenario_pages(s10_path: Path) -> None:
     page = render_scenario_pages([load_scenario(s10_path)])["index.md"]
     assert "## S10" in page

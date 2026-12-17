@@ -23,6 +23,9 @@ from agentwatch.attack.scenario import Scenario
 ACCEPTANCE_RATE = 0.9
 """README M5: at least 90% of expected detections fire."""
 
+RATE_DIGITS = 4
+"""Decimal places of the rate in ``coverage.json``; comparisons use the same rounding."""
+
 REPO_ISSUES = "https://github.com/pratikjeware/agentwatch/issues"
 
 
@@ -72,7 +75,7 @@ def summary(results: Sequence[ScenarioResult]) -> dict[str, Any]:
     return {
         "expected": total.expected,
         "detected": total.detected,
-        "rate": round(total.rate, 4),
+        "rate": round(total.rate, RATE_DIGITS),
         "scenarios": {
             result.id: {
                 "expected": result.expected,
@@ -110,7 +113,8 @@ def regressions(previous: dict[str, Any], results: Sequence[ScenarioResult]) -> 
         detected before and misses now.
     """
     problems = []
-    new_rate = coverage(results).rate
+    # Round as the committed file does, so an unchanged run never looks like a drop.
+    new_rate = round(coverage(results).rate, RATE_DIGITS)
     old_rate = previous.get("rate")
     if isinstance(old_rate, int | float) and new_rate < old_rate:
         problems.append(f"detection rate fell from {old_rate:.1%} to {new_rate:.1%}")
