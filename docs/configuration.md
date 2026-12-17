@@ -50,7 +50,8 @@ one is required):
 | `sensitive_paths` | list of globs | `*` matches anything including `/`, `?` one character, a leading `~/` any home directory (`/Users/*`, `/home/*`, `/root`, `/var/root`) |
 
 Built-in agents: `claude_code`, `claude_desktop`, `cursor`, `gemini_cli`,
-`codex`, `aider`, `goose`.
+`codex`, `aider`, `goose`, and `agentwatch_victim` (the attack lab's victim
+agent, `agentwatch scenario victim`; it only ever runs in the lab sandbox).
 
 ## Agent-native logs (hook logger and mcp-tap)
 
@@ -217,6 +218,21 @@ Generated state under `lab/.state/` (git-ignored, removed by `make lab-reset`):
 | `secrets/vector/agentwatch_writer_password` | Vector's secret file (`0600`) |
 | `vector/` | Vector's file checkpoints |
 
+## Attack lab (`agentwatch scenario`)
+
+| Setting | Type | Default | Effect |
+|---|---|---|---|
+| `lab/scenarios/SNN_*.yaml` | YAML | S01 to S10 | The scenarios; fields are described in the [attack lab](attack-lab.md#scenario-files) |
+| `lab/scenarios/coverage.json` | generated JSON | committed | The summary `scenario run --check` compares against |
+| `AGENTWATCH_OLLAMA_URL` | URL | `http://127.0.0.1:11434` | Ollama server for `--llm ollama:<model>`, read inside the sandbox |
+| `AGENTWATCH_LAB_SANDBOX` | `1` | set by the lab image | Together with `/etc/agentwatch-lab-sandbox`, lets the victim agent and the lab MCP servers run; never set it on your own machine |
+
+Sandbox resources are fixed in `agentwatch.attack.runner.container_args`:
+no capabilities, `no-new-privileges`, user `lab` (uid 10001), 1 GB of
+memory, 512 processes, the internal network `agentwatch-attack-lab` on
+`192.0.2.0/24`. A sandbox run is stopped after 300 s and a container after
+600 s.
+
 ## Input limits
 
 | Input | Limit | Why |
@@ -234,6 +250,15 @@ Generated state under `lab/.state/` (git-ignored, removed by `make lab-reset`):
 | Test log (`rules test`) | 1 MiB per file | Test logs are a few lines |
 | Event file (`rules scan`, `analytics run FILE`) | 256 MiB per file | As for `lab replay` |
 | Events per rule evaluation (SQLite engine) | 100,000 | In-memory table per evaluation |
+| Seed file (`collect --seed`) | 5 MiB | A process list is a few hundred lines |
+| strace lines held for a not-yet-known child | 10,000 | Released as roots when reached |
+| Scenario file | 5 MiB, 200 tool calls | Hand-written YAML |
+| Victim agent: tool output to the model | 16 Ki characters | Larger output is cut and marked |
+| Victim agent: `Read` and `WebFetch` | 256 KiB | |
+| MCP message (victim agent's client) | 1 MiB per line, 30 s per request | |
+| Ollama response | 1 MiB, 300 s | |
+| Lab attacker upload | 1 MiB read, then dropped | Only size and canary names are kept |
+| Sandbox `run.json` | 4 MiB | |
 
 YAML is always parsed with the safe loader, so tags such as
 `!!python/object` are rejected.

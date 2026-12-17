@@ -154,7 +154,8 @@ class ProcessTable:
         """Add or refresh a process.
 
         A record with the same pid and start time is updated in place (its
-        arguments are kept if the new image has none). A different start time
+        arguments are kept if the new image has none, and its start time is
+        kept, so that identifiers derived from it stay stable). A different start time
         means the pid was reused: a newer process replaces the record, an
         older (stale) image is ignored.
 
@@ -171,7 +172,10 @@ class ProcessTable:
         if record is not None and _same_start(record.image.start_time, image.start_time):
             if image.args is None and record.image.args is not None:
                 image = replace(image, args=record.image.args)
-            record.image = image
+            # Keep the first-known start time: sources measure it differently
+            # (a /proc snapshot in 10 ms ticks, strace at the fork call), and
+            # agent.session_id must not change between two events of one root.
+            record.image = replace(image, start_time=record.image.start_time)
         elif record is not None and image.start_time < record.image.start_time:
             return record
         else:

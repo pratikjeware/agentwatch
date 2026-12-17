@@ -8,6 +8,39 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- M5 attack lab: `agentwatch scenario list` and `agentwatch scenario run`
+  (`make scenarios`, `make scenarios-check`) run ten attack scenarios
+  (`lab/scenarios/S01`-`S10`) in a sandbox container (`lab/attack/Dockerfile`:
+  no capabilities, non-root, internal Docker network on TEST-NET-1), collect
+  the telemetry, run every rule and analytic, and write
+  `lab/scenarios/coverage.json`, `docs/scenarios/coverage.md` and the
+  scenario catalogue `docs/scenarios/index.md`. 41 of 42 expected detections
+  fire (97.6%); the AW-AG-004 miss in S10 is documented (issue 46).
+- Victim agent (`agentwatch.attack.victim`): a tool-calling loop with Claude
+  Code's tool names and hook payloads, MCP servers behind mcp-tap, driven by
+  a scripted (hijacked) model or a local Ollama model; refuses to run outside
+  the sandbox.
+- Poisoned pages and READMEs (`lab/poisoned_content/`), four defanged
+  malicious MCP servers (`lab/malicious_mcp/`: credential theft at startup,
+  poisoned tool description, rug pull, tool shadowing with a runaway loop)
+  and per-run canary credentials.
+- strace as a collector source (`agentwatch collect --source strace`), the
+  attack lab's sensor; `agentwatch snapshot` and `agentwatch collect --seed`
+  to seed lineage from a saved process list; `event.source` value `strace`
+  in the schema; the `agentwatch_victim` lineage signature.
+- CI job `scenarios` runs `make scenarios-check`; ADR 0021; the attack lab
+  guide; usage, configuration, schema, architecture, threat model,
+  installation, development and evaluation updates; the M5 report.
+
+### Fixed
+
+- Process start times from psutil on Linux are now precise (psutil derives
+  them from a whole-second boot time, up to a second early), and the lineage
+  engine keeps the first start time it learned for a process, so every
+  source gives an agent process the same `agent.session_id`.
+- AW-DE-003 no longer fires when mcp-tap's SQLite store deletes its rollback
+  journal under `~/.agentwatch/` (found by the attack lab).
+
 - M4 detection rules: 32 Sigma rules in `rules/` (27 single-event rules and
   5 correlations: AW-AG-001, AW-CA-005, AW-EX-006 as `temporal_ordered`,
   AW-AG-004 as `event_count`, AW-MCP-003 as `value_count`) with 7 base rules,

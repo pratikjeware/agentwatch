@@ -1,5 +1,6 @@
 # AgentWatch developer shortcuts. Run `make help` for the list.
 #
+# The attack lab targets run `agentwatch scenario run` (docs/attack-lab.md).
 # The lab targets wrap `docker compose -f lab/docker-compose.yml` and the
 # `agentwatch lab` commands in the order the lab needs (docs/lab.md).
 
@@ -19,10 +20,10 @@ export LAB_GID := $(shell id -g)
 COMPOSE := docker compose -f lab/docker-compose.yml
 AW := uv run agentwatch
 
-.PHONY: help lab-init lab-up lab-demo lab-status lab-logs lab-down lab-reset
+.PHONY: help lab-init lab-up lab-demo lab-status lab-logs lab-down lab-reset scenarios scenarios-check
 
 help: ## Show this help
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 lab-init: ## Create lab passwords, TLS certificates and users (once)
 	$(AW) lab init
@@ -53,3 +54,9 @@ lab-down: ## Stop the lab, keeping its data
 lab-reset: ## Stop the lab and delete its data, certificates and users (keeps lab/.env)
 	$(COMPOSE) --profile ingest down --volumes
 	rm -rf lab/.state
+
+scenarios: ## Attack lab: build the sandbox, run S01-S10 and write the coverage report
+	$(AW) scenario run
+
+scenarios-check: ## Attack lab: run S01-S10 and fail on a regression or a stale report
+	$(AW) scenario run --check

@@ -44,7 +44,7 @@ Fields that are unknown for an event are left out rather than written as
 | `@timestamp` | RFC 3339 with timezone | When the event happened (sensor time) |
 | `event.category` | `process`, `file`, `network`, `agent_tool`, `agent_session`, `mcp` | Kind of activity |
 | `event.action` | lowercase word | See [actions](#actions) |
-| `event.source` | `eslogger`, `tetragon`, `claude_hooks`, `mcp_tap`, `osquery` | Producing sensor |
+| `event.source` | `eslogger`, `tetragon`, `strace`, `claude_hooks`, `mcp_tap`, `osquery` | Producing sensor (`strace`: the attack lab's sensor, ADR 0021) |
 | `host.name` | string | Tetragon `node_name`, else `AGENTWATCH_HOST_NAME`, else the system host name |
 | `host.os` | `macos`, `linux` | |
 | `user.id` / `user.name` | integer / string | Effective uid of the acting process and its name (omitted if not in the passwd database) |
@@ -97,6 +97,7 @@ The fields added in M2 are optional, so M1 events remain valid
 |---|---|
 | eslogger | `exec`, `open`, `write`, `create`, `rename`, `unlink` (`fork` and `exit` only maintain lineage) |
 | Tetragon | `exec`, `open` (`security_file_open`), `read`/`write` (`security_file_permission`), `connect` (`tcp_connect`) |
+| strace | `exec`, `open` (`read` or `write` operation from the open flags), `rename`, `unlink`, `connect` (TCP, including failed attempts) (`fork` and `exit` only maintain lineage) |
 | claude_hooks | `tool_call` (PreToolUse), `tool_result` (PostToolUse, PostToolUseFailure), `prompt_submit`, `session_start`, `session_end`; any other hook event as its snake-case name |
 | mcp_tap | `server_info` (`server/discover`, `initialize`, or a changed `serverInfo`), `tools_list` (one per tool), `tool_call`, `tool_result`, and `request`, `notification`, `response` for everything else |
 

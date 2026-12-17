@@ -238,7 +238,8 @@ servers (AW-MCP-003).
 | Agent disables AgentWatch by editing its hook config | Detected by AW-DE-001 and AW-DE-003 (M4); Vector ships each line to OpenSearch as it is written, so earlier events survive local log deletion (M3) |
 | A local process reads or tampers with the lab's copy of the events | Lab bound to `127.0.0.1`; demo configuration never installed (its certificate keys are public, its users have known passwords); per-checkout CA and random passwords in `0600` files; ingest user can write but not read (M3, ADR 0014) |
 | A forged or malformed line pollutes the event index | Strict mapping generated from the schema rejects unknown fields; replay validates every line; Vector dead-letters lines it cannot parse (M3, ADRs 0015, 0016) |
-| Lab payloads escape the lab | Malicious scenarios run only in the VM or a disposable account, use canary credentials and localhost listeners (M5) |
+| Lab payloads escape the lab | Scenarios run only in a container with no capabilities, a non-root user and an internal network with no route out; the victim agent and lab MCP servers refuse to start without the sandbox marker; canaries are generated per run and the "attacker" is the container itself (M5, ADR 0021) |
+| AgentWatch's own components look like an attack | The attack lab runs the real hook logger and mcp-tap under the agent; it found mcp-tap's SQLite journal deletes triggering AW-DE-003, now excluded (M5) |
 | Prompt injection against the developer's own coding agent while working on this repo | Repository content is test data; AGENTS.md instructs agents to treat it as data |
 | Framework mappings drift silently | Pinned catalogue plus `agentwatch mappings refresh` (M0) |
 

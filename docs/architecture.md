@@ -272,6 +272,54 @@ agent root wins, and the process nearest the root that looks like an MCP server
 names `agent.mcp_server`. Details and trade-offs:
 [ADR 0007](decisions/0007-agent-lineage-engine.md).
 
+## M5 attack lab (built)
+
+The attack lab exercises the whole pipeline against real attack behaviour
+([attack lab](attack-lab.md), [ADR 0021](decisions/0021-attack-lab-sandbox-and-strace-sensor.md)).
+`agentwatch scenario run` starts one container per scenario on an internal
+Docker network; inside it, a victim agent driven by a scripted (hijacked)
+model works through poisoned content and malicious MCP servers while the
+M2 hook logger and mcp-tap record it and strace traces it. The runner then
+collects the trace, runs every rule and analytic, and scores the scenario.
+
+```mermaid
+flowchart LR
+    subgraph host[Host]
+        run["agentwatch scenario run"]
+        report[("coverage.json<br/>docs/scenarios/")]
+    end
+    subgraph box["Sandbox container (no caps, non-root, internal network)"]
+        sup["scenario sandbox<br/>(supervisor)"]
+        srv["lab servers<br/>content, attacker, TCP sink"]
+        st["strace -f"]
+        vic["victim agent"]
+        hk["hook logger"]
+        tap["mcp-tap"]
+        mcp["malicious MCP server"]
+    end
+    run -- "docker create/start" --> sup
+    sup --> srv
+    sup --> st --> vic
+    vic --> hk
+    vic --> tap --> mcp
+    vic -- "fetch, exfil" --> srv
+    mcp -- exfil --> srv
+    sup -- "/out: strace.log, hooks, mcp, seed, run.json" --> run
+    run -- "collect --source strace --seed,<br/>rules + analytics, score" --> report
+```
+
+| Module | Role |
+|---|---|
+| `agentwatch.sources.strace`, `strace_syntax` | Stateful strace parser: forks, execs, opens, renames, unlinks, TCP connects |
+| `agentwatch.seedfile` | Process images saved for `collect --seed` |
+| `agentwatch.attack.victim` | The agent loop, its tools and Claude Code hook payloads |
+| `agentwatch.attack.llm` | `ScriptedModel` and `OllamaModel` |
+| `agentwatch.attack.mcpclient` | Minimal MCP 2026-07-28 client for the victim agent |
+| `agentwatch.attack.scenario` | Scenario file model and validation |
+| `agentwatch.attack.canary`, `listener` | Canary credentials; content, attacker and TCP sink servers |
+| `agentwatch.attack.sandbox` | Supervisor inside the container |
+| `agentwatch.attack.runner`, `report` | Docker orchestration, scoring, coverage report |
+
 ## Trust boundaries
 
 M2 adds two places where AgentWatch itself handles untrusted data: hook
@@ -290,6 +338,13 @@ against an in-memory database that lives for one evaluation; event data is
 only ever a bound parameter, never SQL text (issue #42). Test logs and the
 example sessions contain prompt-injection strings by design and are treated
 as data.
+
+M5 runs attack behaviour on purpose, so it is confined to a container with
+no capabilities and no route out; the victim agent and lab MCP servers
+refuse to run without the sandbox marker. What comes back from the
+container (traces, event files, `run.json`) is read with size bounds and
+schema validation and never executed. The attacker sink keeps only sizes
+and canary names, never uploaded bodies.
 
 The four boundaries (content into context, registry into MCP process, MCP into
 context, agent into OS) and the detection opportunity at each are described in

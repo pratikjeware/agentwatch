@@ -1,7 +1,7 @@
 """The AgentWatch common event schema, version 1 (README section 7).
 
-Every telemetry source (``eslogger``, Tetragon, the Claude Code hook logger and
-mcp-tap) is normalised into :class:`AgentWatchEvent`. Field names
+Every telemetry source (``eslogger``, Tetragon, the attack lab's strace sensor,
+the Claude Code hook logger and mcp-tap) is normalised into :class:`AgentWatchEvent`. Field names
 follow the Elastic Common Schema (ECS) where one exists, so that Sigma rules
 convert to OpenSearch, Splunk and Kusto with simple field mappings.
 
@@ -50,6 +50,7 @@ class EventSource(StrEnum):
 
     ESLOGGER = "eslogger"
     TETRAGON = "tetragon"
+    STRACE = "strace"
     CLAUDE_HOOKS = "claude_hooks"
     MCP_TAP = "mcp_tap"
     OSQUERY = "osquery"

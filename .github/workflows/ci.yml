@@ -33,7 +33,9 @@ jobs:
       - name: ruff check
         run: uv run ruff check .
       - name: mypy --strict
-        run: uv run mypy
+        run: |
+          uv run mypy
+          uv run mypy --strict lab/malicious_mcp
       - name: yamllint
         run: uv run yamllint --strict .
       - name: unused or missing dependencies (deptry)
@@ -103,6 +105,30 @@ jobs:
       - name: make lab-reset
         if: always()
         run: make lab-reset
+
+  scenarios:
+    name: attack lab scenarios (sandbox, coverage report)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      # Builds the sandbox image, runs S01-S10 on an internal network and fails on a
+      # coverage regression, an undocumented miss or a stale report (docs/attack-lab.md).
+      - name: make scenarios-check
+        run: make scenarios-check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: scenario-results
+          path: |
+            lab/.state/scenarios/*/result.json
+            lab/.state/scenarios/*/run.json
+          if-no-files-found: warn
 
   security:
     name: security scans

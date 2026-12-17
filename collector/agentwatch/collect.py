@@ -2,10 +2,13 @@
 
 For every input line the collector
 
-1. bounds and decodes it (oversized and malformed lines are counted, logged
-   and skipped, or abort the run with ``strict``);
-2. parses it with the source's parser into an
-   :class:`~agentwatch.telemetry.Observation`;
+1. bounds it and hands it to the source's line parser, which decodes it
+   (oversized and malformed lines are counted, logged and skipped, or abort
+   the run with ``strict``);
+2. receives zero or more :class:`~agentwatch.telemetry.Observation` objects:
+   JSON sources (``eslogger``, Tetragon) give at most one per line, the
+   stateful strace source can complete several with one line, and gives the
+   rest when the input ends;
 3. updates the lineage engine's process table;
 4. **filters early** (README M1): an event is kept if its process descends
    from an agent root, or if it touches a sensitive path, unless the acting
@@ -19,13 +22,14 @@ import logging
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TextIO
+from typing import Protocol, TextIO
 
 from agentwatch.lineage import LineageEngine, ProcessRecord
 from agentwatch.normalize import HostContext, normalize
 from agentwatch.schema import AgentWatchEvent
 from agentwatch.sources import eslogger, tetragon
 from agentwatch.sources.fields import Record, SourceFormatError
+from agentwatch.sources.strace import StraceParser
 from agentwatch.telemetry import Observation
 
 logger = logging.getLogger(__name__)
@@ -44,14 +48,76 @@ class Source(StrEnum):
 
     ESLOGGER = "eslogger"
     TETRAGON = "tetragon"
+    STRACE = "strace"
 
 
-Parser = Callable[[Record], Observation | None]
+RecordParser = Callable[[Record], Observation | None]
 
-PARSERS: dict[Source, Parser] = {
-    Source.ESLOGGER: eslogger.parse_record,
-    Source.TETRAGON: tetragon.parse_record,
+
+class LineParser(Protocol):
+    """Turns input lines into observations; may keep state between lines."""
+
+    def feed(self, line: str) -> list[Observation]:
+        """Parse one line.
+
+        Raises:
+            SourceFormatError: If the line is malformed.
+        """
+
+    def finish(self) -> list[Observation]:
+        """Return observations still held when the input ends."""
+
+
+class JsonLines:
+    """A :class:`LineParser` for sensors that write one JSON object per line."""
+
+    def __init__(self, parse: RecordParser) -> None:
+        """Wrap a record parser.
+
+        Args:
+            parse: Parses one decoded JSON object.
+        """
+        self.parse = parse
+
+    def feed(self, line: str) -> list[Observation]:
+        """Decode one JSON line and parse it.
+
+        Args:
+            line: The line.
+
+        Returns:
+            The observation, or nothing for an ignored record type.
+
+        Raises:
+            SourceFormatError: If the line is not a JSON object or the record
+                is malformed.
+        """
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            msg = f"invalid JSON: {exc.msg}"
+            raise SourceFormatError(msg) from exc
+        if not isinstance(record, dict):
+            msg = "top level is not a JSON object"
+            raise SourceFormatError(msg)
+        observation = self.parse(record)
+        return [] if observation is None else [observation]
+
+    def finish(self) -> list[Observation]:
+        """Return nothing: JSON sources hold no state.
+
+        Returns:
+            An empty list.
+        """
+        return []
+
+
+PARSERS: dict[Source, Callable[[], LineParser]] = {
+    Source.ESLOGGER: lambda: JsonLines(eslogger.parse_record),
+    Source.TETRAGON: lambda: JsonLines(tetragon.parse_record),
+    Source.STRACE: StraceParser,
 }
+"""Factories of a fresh line parser per run, by source."""
 
 
 @dataclass
@@ -60,7 +126,9 @@ class CollectStats:
 
     Attributes:
         lines: Input lines read (blank lines excluded).
-        ignored: Records of a type the collector does not use.
+        ignored: Lines that gave no observation: records of a type the
+            collector does not use, or (strace) lines that only start a
+            call or are held until a process is known.
         malformed: Lines that were not valid JSON or failed parsing.
         oversized: Lines longer than the limit.
         filtered: Observations dropped by the agent/sensitive-path filter.
@@ -120,7 +188,7 @@ class Collector:
                 sensitive-path ones.
             strict: Raise :class:`CollectError` on the first malformed line.
         """
-        self.parse = PARSERS[source]
+        self.parser = PARSERS[source]()
         self.engine = engine
         self.host = host
         self.keep_all = keep_all
@@ -137,17 +205,6 @@ class Collector:
             raise CollectError(msg)
         logger.warning("skipping malformed line", extra={"line": number, "reason": reason})
 
-    def _decode(self, number: int, line: str) -> Record | None:
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError as exc:
-            self._malformed(number, f"invalid JSON: {exc.msg}")
-            return None
-        if not isinstance(record, dict):
-            self._malformed(number, "top level is not a JSON object")
-            return None
-        return record
-
     def _keep(self, observation: Observation, record: ProcessRecord, agent: bool) -> bool:
         if self.keep_all:
             return True
@@ -160,7 +217,7 @@ class Collector:
             return True
         return agent and not self.engine.is_quiet(record.image)
 
-    def handle(self, number: int, line: str) -> AgentWatchEvent | None:
+    def handle(self, number: int, line: str) -> list[AgentWatchEvent]:
         """Process one input line.
 
         Args:
@@ -168,22 +225,29 @@ class Collector:
             line: The line without its newline.
 
         Returns:
-            The event to emit, or ``None``.
+            The events to emit (often none).
 
         Raises:
             CollectError: In strict mode, if the line is malformed.
         """
-        record = self._decode(number, line)
-        if record is None:
-            return None
         try:
-            observation = self.parse(record)
+            observations = self.parser.feed(line)
         except SourceFormatError as exc:
             self._malformed(number, str(exc))
-            return None
-        if observation is None:
+            return []
+        if not observations:
             self.stats.ignored += 1
-            return None
+        return self._events(observations)
+
+    def _events(self, observations: list[Observation]) -> list[AgentWatchEvent]:
+        events = []
+        for observation in observations:
+            event = self._event(observation)
+            if event is not None:
+                events.append(event)
+        return events
+
+    def _event(self, observation: Observation) -> AgentWatchEvent | None:
         process = self.engine.observe(observation)
         if not observation.emits_event:
             return None
@@ -193,6 +257,12 @@ class Collector:
             return None
         parent = self.engine.table.parent_of(process)
         return normalize(observation, attribution, parent.image if parent else None, self.host)
+
+    def _write(self, events: list[AgentWatchEvent], out: TextIO) -> None:
+        for event in events:
+            out.write(event.to_json() + "\n")
+            out.flush()
+            self.stats.emitted += 1
 
     def run(self, lines: Iterable[str | None], out: TextIO) -> CollectStats:
         """Process every line and write kept events as NDJSON.
@@ -218,9 +288,6 @@ class Collector:
             if not line.strip():
                 continue
             self.stats.lines += 1
-            event = self.handle(number, line)
-            if event is not None:
-                out.write(event.to_json() + "\n")
-                out.flush()
-                self.stats.emitted += 1
+            self._write(self.handle(number, line), out)
+        self._write(self._events(self.parser.finish()), out)
         return self.stats

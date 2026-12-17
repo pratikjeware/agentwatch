@@ -75,3 +75,26 @@ numbers on the M3 lab (OpenSearch 3.10.1).
 Every rule's reference page lists its test logs; the
 [rule index](rules/index.md) has the count of positive and negative logs per
 rule.
+
+## M5 numbers and how to reproduce them
+
+Measured on 2026-12-17 with Docker Engine 29.9.3, strace 6.8 in the
+sandbox image (Ubuntu 24.04) and the scripted model, on the rules as of
+this milestone.
+
+| Number | Value | Command |
+|---|---|---|
+| Scenarios | 10 (S01 to S10), 42 expected detections over 28 distinct rules and analytics | `uv run agentwatch scenario list` |
+| Expected detections that fired | 41 of 42 (97.6%; acceptance bar 90%) | `make scenarios` |
+| Documented gaps | 1: AW-AG-004 in S10 ([issue 46](https://github.com/pratikjeware/agentwatch/issues/46)) | Same; see the [coverage report](scenarios/coverage.md) |
+| Scenarios whose canaries reached the lab attacker | 4 (S01 to S04; S02 sends the SSH key base64-encoded); the others exfiltrate environment dumps, run payloads or tamper rather than upload a canary file | `lab/scenarios/coverage.json`, `canaries_received` |
+| Events per scenario | 4,643 to 86,839 (S10's 60-call loop is the largest) | `lab/.state/scenarios/SNN/result.json` |
+| Run time | about 4 minutes for all ten, image already built | `time make scenarios` |
+
+The scenarios are the "attack" dataset of the lab: they are synthetic,
+written for this repository (licence: the repository's Apache-2.0), and
+labelled by construction (each file lists the rules it must trigger). A
+scenario counts a rule as detected if it raised at least one alert on the
+run's events; other rules that fired are listed as "also fired" in the
+report and are input for M6 false-positive tuning. Runs with a live model
+(`--llm ollama:<model>`) are exploratory and not part of these numbers.

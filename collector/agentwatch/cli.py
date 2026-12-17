@@ -36,6 +36,7 @@ from typing import Annotated, Literal, TextIO
 import typer
 
 from agentwatch import __version__
+from agentwatch.attack.cli import scenario_app
 from agentwatch.backlog import BacklogError, Rule, load_backlog, parse_backlog_file
 from agentwatch.catalog import Catalog, CatalogError
 from agentwatch.cliutil import CheckOption, fail_on, write_or_check
@@ -66,6 +67,7 @@ from agentwatch.schema import (
     Process,
     render_json_schema,
 )
+from agentwatch.seedfile import SeedFileError, dump_images, load_images
 from agentwatch.selflineage import attribute_chain
 from agentwatch.settings import Settings
 from agentwatch.signatures import (
@@ -91,6 +93,7 @@ DEFAULT_SCHEMA = Path("schema/agentwatch_event.schema.json")
 STDIO = Path("-")
 
 _EXPECTED_ERRORS = (
+    SeedFileError,
     BacklogError,
     CatalogError,
     CollectError,
@@ -119,6 +122,7 @@ app.add_typer(hook_app, name="hook")
 app.add_typer(lab_app, name="lab")
 app.add_typer(mappings_app, name="mappings")
 app.add_typer(rules_app, name="rules")
+app.add_typer(scenario_app, name="scenario")
 app.add_typer(schema_app, name="schema")
 
 BacklogOption = Annotated[
@@ -276,13 +280,17 @@ def _user_name(uid: int) -> str | None:
         return None  # uid without a passwd entry (e.g. a container user): leave name unset
 
 
-def _build_engine(settings: Settings, mcp_config: list[Path], *, snapshot: bool) -> LineageEngine:
+def _build_engine(
+    settings: Settings, mcp_config: list[Path], *, snapshot: bool, seed: Path | None = None
+) -> LineageEngine:
     signatures = load_signatures(settings.signatures or default_signatures_path())
     paths = [p for p in mcp_config if p != Path("auto")]
     if Path("auto") in mcp_config:
         paths += discover_config_files(Path.home())
     servers = load_servers(paths)
     engine = LineageEngine(signatures, servers, max_processes=settings.max_processes)
+    if seed is not None:
+        engine.seed(load_images(seed))
     if snapshot:
         engine.seed(take_snapshot())
     logger.info(
@@ -341,6 +349,14 @@ def collect(
     snapshot: Annotated[
         bool, typer.Option("--snapshot", help="Seed lineage from the running processes.")
     ] = False,
+    seed: Annotated[
+        Path | None,
+        typer.Option(
+            "--seed",
+            help="Seed lineage from a saved snapshot (`agentwatch snapshot --out`).",
+            dir_okay=False,
+        ),
+    ] = None,
     mcp_config: Annotated[
         list[Path] | None,
         typer.Option(
@@ -366,13 +382,15 @@ def collect(
             | agentwatch collect --source eslogger --snapshot --out events.ndjson
 
         agentwatch collect --source tetragon -i tetragon.log --mcp-config auto
+
+        agentwatch collect --source strace -i trace.log --seed processes.ndjson
     """
     settings = Settings()
     if signatures is not None:
         settings = settings.model_copy(update={"signatures": signatures})
     host = HostContext(name=settings.host_name or socket.gethostname(), resolve_user=_user_name)
     with _fail_on_expected_errors(), ExitStack() as stack:
-        engine = _build_engine(settings, mcp_config or [], snapshot=snapshot)
+        engine = _build_engine(settings, mcp_config or [], snapshot=snapshot, seed=seed)
         collector = Collector(source, engine, host, keep_all=keep_all, strict=strict)
         reader = _open_stream(stack, input_path, "r", sys.stdin)
         writer = _open_stream(stack, out, "w", sys.stdout)
@@ -380,6 +398,35 @@ def collect(
             collector.run(bounded_lines(reader, settings.max_line_chars), writer)
         finally:
             _log_stats(collector.stats, out)
+
+
+@app.command("snapshot")
+def snapshot_command(
+    out: Annotated[
+        Path, typer.Option("--out", "-o", help="Seed file to write; '-' writes stdout.")
+    ] = STDIO,
+    pid: Annotated[
+        int | None,
+        typer.Option("--pid", help="Save only this process and its ancestors.", min=1),
+    ] = None,
+) -> None:
+    """Save the running processes for `agentwatch collect --seed`.
+
+    Take it when a capture starts, so a capture collected later can still
+    attribute events to an agent that was already running.
+
+    Examples:
+        agentwatch snapshot --out processes.ndjson
+
+        agentwatch snapshot --pid 4242 --out agent.ndjson
+    """
+    images = take_snapshot() if pid is None else process_chain(pid)
+    if pid is not None and not images:
+        logger.error("process %d cannot be read", pid)
+        raise typer.Exit(code=1)
+    with _fail_on_expected_errors(), ExitStack() as stack:
+        _open_stream(stack, out, "w", sys.stdout).write(dump_images(images))
+    logger.info("saved %d process(es)", len(images))
 
 
 @schema_app.command("export")

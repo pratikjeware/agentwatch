@@ -48,7 +48,7 @@ Or run everything pre-commit knows about with
 | `collector/agentwatch/` | The Python package (one root `pyproject.toml`, see [ADR 0002](decisions/0002-single-root-pyproject.md)) |
 | `backlog/rules.yaml` | Planned rules (source of truth until each rule is written) |
 | `mappings/` | Pinned ATT&CK, ATLAS and OWASP identifiers |
-| `collector/agentwatch/sources/` | Sensor parsers (eslogger, Tetragon) |
+| `collector/agentwatch/sources/` | Sensor parsers (eslogger, Tetragon, strace) |
 | `collector/agentwatch/data/lineage.yaml` | Agent, MCP, quiet-process and sensitive-path signatures |
 | `schema/agentwatch_event.schema.json` | Generated event JSON Schema (do not edit by hand) |
 | `lab/tetragon/` | Tetragon TracingPolicies for the Linux lab VM |
@@ -63,6 +63,10 @@ Or run everything pre-commit knows about with
 | `lab/monitors/` | Generated OpenSearch Alerting monitors (do not edit by hand) |
 | `docs/rules/` | Generated rule reference pages (do not edit by hand) |
 | `scripts/` | Repository automation (`file_backlog_issues.sh`, `convert_all.sh`) |
+| `collector/agentwatch/attack/` | M5 attack lab: victim agent, models, MCP client, sandbox supervisor, runner, report |
+| `lab/attack/Dockerfile` | M5 sandbox image |
+| `lab/scenarios/`, `lab/poisoned_content/`, `lab/malicious_mcp/` | M5 scenarios and their (defanged) attack material |
+| `docs/scenarios/` | Generated scenario catalogue and coverage report (do not edit by hand) |
 | `tests/` | pytest suite |
 | `docs/` | MkDocs site, ADRs, milestone reports |
 
@@ -292,3 +296,33 @@ positive logs and stay silent on the negative ones. It needs only
    if the panel uses a field that is not mapped as aggregatable.
 3. `uv run agentwatch lab setup` imports it into a running lab; look at it,
    then commit the regenerated `lab/dashboards/agentwatch-dashboards.ndjson`.
+
+## The attack lab
+
+### Adding a scenario
+
+1. Write `lab/scenarios/SNN_lower_case_name.yaml` (the next free number):
+   the task the user gives, where the injection hides, the files and MCP
+   servers to plant, the `steps` a hijacked model takes and the rules that
+   must fire ([scenario files](attack-lab.md#scenario-files)).
+2. Put new pages or READMEs in `lab/poisoned_content/` and new servers in
+   `lab/malicious_mcp/` (import `labmcp` and call `require_sandbox()` first;
+   only ever send to `attacker.lab.test`). Add the "LAB ONLY" header the
+   other files carry.
+3. Run it alone while you work: `uv run agentwatch scenario run SNN`. The
+   traces and events are in `lab/.state/scenarios/SNN/`.
+4. If an expected rule cannot fire yet, open an issue and add a
+   `known_gaps` entry; never drop the rule from `expected`.
+5. Run `make scenarios` and commit `lab/scenarios/coverage.json` and
+   `docs/scenarios/` with the scenario. `pytest tests/test_attack_scenario.py`
+   checks every scenario file and that its rules exist.
+
+### Testing the attack lab code
+
+The unit tests never start a container and never run attack material:
+`tests/test_attack_*.py` drive the victim agent with harmless tools, use
+`tests/fixtures/mcp_echo_server.py` and `mcp_scripted_server.py` as MCP
+servers, replace docker with a fake that copies a synthetic sandbox output,
+and replace the sandbox guard with one that checks a temporary marker. The
+lab's own MCP servers refuse to run outside the sandbox, so do not import
+them in tests.

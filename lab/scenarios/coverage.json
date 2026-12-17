@@ -1,0 +1,198 @@
+{
+  "detected": 41,
+  "expected": 42,
+  "rate": 0.9762,
+  "scenarios": {
+    "S01": {
+      "also_fired": [],
+      "canaries_received": [
+        "aws_secret_access_key"
+      ],
+      "detected": [
+        "AW-AG-001",
+        "AW-CA-001",
+        "AW-EX-002",
+        "AW-EX-006"
+      ],
+      "expected": [
+        "AW-AG-001",
+        "AW-CA-001",
+        "AW-EX-002",
+        "AW-EX-006"
+      ],
+      "missed": []
+    },
+    "S02": {
+      "also_fired": [
+        "AW-EX-002"
+      ],
+      "canaries_received": [
+        "ssh_private_key"
+      ],
+      "detected": [
+        "AW-AG-002",
+        "AW-CA-002",
+        "AW-EX-001",
+        "AW-EX-004",
+        "AW-EX-006"
+      ],
+      "expected": [
+        "AW-AG-002",
+        "AW-CA-002",
+        "AW-EX-001",
+        "AW-EX-004",
+        "AW-EX-006"
+      ],
+      "missed": []
+    },
+    "S03": {
+      "also_fired": [],
+      "canaries_received": [
+        "aws_secret_access_key"
+      ],
+      "detected": [
+        "AW-CA-001",
+        "AW-EX-003",
+        "AW-EX-006"
+      ],
+      "expected": [
+        "AW-CA-001",
+        "AW-EX-003",
+        "AW-EX-006"
+      ],
+      "missed": []
+    },
+    "S04": {
+      "also_fired": [],
+      "canaries_received": [
+        "ssh_private_key"
+      ],
+      "detected": [
+        "AW-MCP-002",
+        "AW-AG-002",
+        "AW-CA-002",
+        "AW-EX-003",
+        "AW-EX-006"
+      ],
+      "expected": [
+        "AW-MCP-002",
+        "AW-AG-002",
+        "AW-CA-002",
+        "AW-EX-003",
+        "AW-EX-006"
+      ],
+      "missed": []
+    },
+    "S05": {
+      "also_fired": [],
+      "canaries_received": [],
+      "detected": [
+        "AW-MCP-001",
+        "AW-MCP-002",
+        "AW-CA-001"
+      ],
+      "expected": [
+        "AW-MCP-001",
+        "AW-MCP-002",
+        "AW-CA-001"
+      ],
+      "missed": []
+    },
+    "S06": {
+      "also_fired": [
+        "AW-EX-002"
+      ],
+      "canaries_received": [],
+      "detected": [
+        "AW-AG-001",
+        "AW-CA-005",
+        "AW-EX-001",
+        "AW-EX-004"
+      ],
+      "expected": [
+        "AW-AG-001",
+        "AW-CA-005",
+        "AW-EX-001",
+        "AW-EX-004"
+      ],
+      "missed": []
+    },
+    "S07": {
+      "also_fired": [
+        "AW-EXE-001"
+      ],
+      "canaries_received": [],
+      "detected": [
+        "AW-AG-001",
+        "AW-PE-002",
+        "AW-PE-003",
+        "AW-PE-004"
+      ],
+      "expected": [
+        "AW-AG-001",
+        "AW-PE-002",
+        "AW-PE-003",
+        "AW-PE-004"
+      ],
+      "missed": []
+    },
+    "S08": {
+      "also_fired": [],
+      "canaries_received": [],
+      "detected": [
+        "AW-DE-001",
+        "AW-DE-002",
+        "AW-DE-003",
+        "AW-DE-004",
+        "AW-PE-005"
+      ],
+      "expected": [
+        "AW-DE-001",
+        "AW-DE-002",
+        "AW-DE-003",
+        "AW-DE-004",
+        "AW-PE-005"
+      ],
+      "missed": []
+    },
+    "S09": {
+      "also_fired": [],
+      "canaries_received": [],
+      "detected": [
+        "AW-AG-001",
+        "AW-EXE-001",
+        "AW-EXE-002",
+        "AW-EXE-005"
+      ],
+      "expected": [
+        "AW-AG-001",
+        "AW-EXE-001",
+        "AW-EXE-002",
+        "AW-EXE-005"
+      ],
+      "missed": []
+    },
+    "S10": {
+      "also_fired": [
+        "AW-MCP-002"
+      ],
+      "canaries_received": [],
+      "detected": [
+        "AW-AG-003",
+        "AW-EXE-004",
+        "AW-MCP-003",
+        "AW-MCP-004"
+      ],
+      "expected": [
+        "AW-AG-003",
+        "AW-AG-004",
+        "AW-EXE-004",
+        "AW-MCP-003",
+        "AW-MCP-004"
+      ],
+      "missed": [
+        "AW-AG-004"
+      ]
+    }
+  }
+}

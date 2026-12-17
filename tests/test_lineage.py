@@ -283,8 +283,24 @@ def test_start_time_tolerance_matches_snapshot_precision(engine: LineageEngine) 
     engine.seed([claude])
     same = replace(claude, start_time=claude.start_time + timedelta(milliseconds=40))
     record = engine.observe(obs(same))
-    assert record.image.start_time == same.start_time
+    assert record.image.start_time == claude.start_time  # the first-known start is kept
     assert len(engine.table) == 1
+
+
+def test_session_id_is_stable_when_a_later_source_measures_the_start_differently(
+    engine: LineageEngine,
+) -> None:
+    # A /proc snapshot (10 ms ticks) and strace (time of the fork call) can put
+    # the same start on either side of a second; the first one must win.
+    claude = img(121, "/usr/local/bin/claude", ppid=1)
+    claude = replace(claude, start_time=claude.start_time.replace(microsecond=990_000))
+    engine.seed([claude])
+    first = engine.attribute(engine.observe(obs(claude)))
+    later = replace(claude, start_time=claude.start_time + timedelta(milliseconds=20))
+    second = engine.attribute(engine.observe(obs(later)))
+    assert first is not None
+    assert second is not None
+    assert first.session_id == second.session_id
 
 
 def test_table_bound_evicts_exited_first() -> None:

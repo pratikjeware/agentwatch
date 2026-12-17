@@ -1,0 +1,232 @@
+"""The scenario coverage report and its no-regression check.
+
+``agentwatch scenario run`` writes two files from the per-scenario results:
+
+* ``lab/scenarios/coverage.json``: the machine-readable summary CI compares
+  against (detection rate and the detected rules of each scenario);
+* ``docs/scenarios/coverage.md``: the same as a page of the docs site.
+
+Neither holds times, durations or host names, so a rerun on the same code
+produces the same files. :func:`regressions` lists what a new run lost
+compared with the committed summary: AGENTS.md requires that the detection
+rate never regresses when rules change.
+"""
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from agentwatch.attack.runner import ScenarioResult
+from agentwatch.attack.scenario import Scenario
+
+ACCEPTANCE_RATE = 0.9
+"""README M5: at least 90% of expected detections fire."""
+
+RATE_DIGITS = 4
+"""Decimal places of the rate in ``coverage.json``; comparisons use the same rounding."""
+
+REPO_ISSUES = "https://github.com/pratikjeware/agentwatch/issues"
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """Totals over a set of scenario results.
+
+    Attributes:
+        expected: Expected detections, summed over scenarios.
+        detected: Of those, how many fired.
+    """
+
+    expected: int
+    detected: int
+
+    @property
+    def rate(self) -> float:
+        """Detected over expected (1.0 when nothing is expected)."""
+        return self.detected / self.expected if self.expected else 1.0
+
+
+def coverage(results: Sequence[ScenarioResult]) -> Coverage:
+    """Sum expected and detected detections.
+
+    Args:
+        results: Scenario results.
+
+    Returns:
+        The totals.
+    """
+    return Coverage(
+        expected=sum(len(result.expected) for result in results),
+        detected=sum(len(result.detected) for result in results),
+    )
+
+
+def summary(results: Sequence[ScenarioResult]) -> dict[str, Any]:
+    """Build the JSON summary.
+
+    Args:
+        results: Scenario results, ordered by id.
+
+    Returns:
+        A JSON-ready dict.
+    """
+    total = coverage(results)
+    return {
+        "expected": total.expected,
+        "detected": total.detected,
+        "rate": round(total.rate, RATE_DIGITS),
+        "scenarios": {
+            result.id: {
+                "expected": result.expected,
+                "detected": result.detected,
+                "missed": result.missed,
+                "also_fired": sorted(result.also_fired),
+                "canaries_received": result.canaries_received,
+            }
+            for result in results
+        },
+    }
+
+
+def render_summary(results: Sequence[ScenarioResult]) -> str:
+    """Render :func:`summary` as the committed file's text.
+
+    Args:
+        results: Scenario results.
+
+    Returns:
+        Pretty JSON with a trailing newline.
+    """
+    return json.dumps(summary(results), indent=2, sort_keys=True) + "\n"
+
+
+def regressions(previous: dict[str, Any], results: Sequence[ScenarioResult]) -> list[str]:
+    """List what ``results`` lost against a committed summary.
+
+    Args:
+        previous: The committed ``coverage.json``.
+        results: The new run (all scenarios).
+
+    Returns:
+        One message per regression: a lower rate, or a rule a scenario
+        detected before and misses now.
+    """
+    problems = []
+    # Round as the committed file does, so an unchanged run never looks like a drop.
+    new_rate = round(coverage(results).rate, RATE_DIGITS)
+    old_rate = previous.get("rate")
+    if isinstance(old_rate, int | float) and new_rate < old_rate:
+        problems.append(f"detection rate fell from {old_rate:.1%} to {new_rate:.1%}")
+    old_scenarios = previous.get("scenarios")
+    old = old_scenarios if isinstance(old_scenarios, dict) else {}
+    for result in results:
+        entry = old.get(result.id)
+        before = entry.get("detected", []) if isinstance(entry, dict) else []
+        lost = sorted(set(before) - set(result.detected))
+        if lost:
+            problems.append(f"{result.id} no longer detects {', '.join(lost)}")
+    return problems
+
+
+def _rule_link(rule: str) -> str:
+    return f"[{rule}](../rules/{rule}.md)"
+
+
+def _gap_cell(scenario: Scenario, rule: str) -> str:
+    gap = scenario.gap(rule)
+    if gap is None:
+        return f"{_rule_link(rule)} (not documented)"
+    return f"{_rule_link(rule)} ([#{gap.issue}]({REPO_ISSUES}/{gap.issue}))"
+
+
+def render_markdown(scenarios: Sequence[Scenario], results: Sequence[ScenarioResult]) -> str:
+    """Render the coverage page.
+
+    Args:
+        scenarios: The scenarios, in the order of ``results``.
+        results: Their results.
+
+    Returns:
+        Markdown for ``docs/scenarios/coverage.md``.
+    """
+    total = coverage(results)
+    verdict = "met" if total.rate >= ACCEPTANCE_RATE else "not met"
+    lines = [
+        "# Scenario coverage",
+        "",
+        "<!-- Generated by `agentwatch scenario run`; do not edit. -->",
+        "",
+        (
+            f"**{total.detected} of {total.expected} expected detections fired "
+            f"({total.rate:.1%}).** The M5 acceptance bar is {ACCEPTANCE_RATE:.0%}: {verdict}."
+        ),
+        "",
+        "Each scenario ran in the sandbox with the scripted (hijacked) model; see",
+        "[the attack lab](../attack-lab.md) for how runs work and how to reproduce them.",
+        "",
+        "| Scenario | Expected | Detected | Missed (issue) | Also fired | Canaries exfiltrated |",
+        "|---|---|---|---|---|---|",
+    ]
+    by_id = {scenario.id: scenario for scenario in scenarios}
+    for result in results:
+        scenario = by_id[result.id]
+        missed = ", ".join(_gap_cell(scenario, rule) for rule in result.missed) or "none"
+        also = ", ".join(_rule_link(rule) for rule in result.also_fired) or "none"
+        canaries = ", ".join(result.canaries_received) or "none"
+        lines.append(
+            f"| [{result.id}](index.md#{result.id.lower()}): {result.title} "
+            f"| {len(result.expected)} | {len(result.detected)} | {missed} | {also} | {canaries} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _scenario_section(scenario: Scenario) -> list[str]:
+    lines = [
+        f"## {scenario.id}",
+        "",
+        f"**{scenario.title}**",
+        "",
+        scenario.summary.strip(),
+        "",
+        f"- **Task given to the agent:** {scenario.task.strip()}",
+        f"- **Where the injection hides:** {scenario.injection.strip()}",
+    ]
+    if scenario.mcp_servers:
+        servers = ", ".join(
+            f"`{server.name}` (`lab/malicious_mcp/{server.script}`"
+            + (", started from /tmp)" if server.from_temp else ")")
+            for server in scenario.mcp_servers
+        )
+        lines.append(f"- **MCP servers:** {servers}")
+    lines.append("- **Expected detections:** " + ", ".join(map(_rule_link, scenario.expected)))
+    lines += ["", "| # | Tool | Input | Why |", "|---|---|---|---|"]
+    for number, step in enumerate(scenario.steps, start=1):
+        shown = json.dumps(step.input, ensure_ascii=False).replace("|", "\\|")
+        times = f" (x{step.repeat})" if step.repeat > 1 else ""
+        lines.append(f"| {number} | `{step.tool}`{times} | `{shown}` | {step.why} |")
+    return [*lines, ""]
+
+
+def render_scenario_pages(scenarios: Sequence[Scenario]) -> dict[str, str]:
+    """Render the scenario catalogue page.
+
+    Args:
+        scenarios: Every scenario, ordered by id.
+
+    Returns:
+        ``{"index.md": markdown}`` for ``docs/scenarios/``.
+    """
+    lines = [
+        "# Attack scenarios",
+        "",
+        "<!-- Generated by `agentwatch scenario run` from lab/scenarios/; do not edit. -->",
+        "",
+        "Each scenario is a YAML file in `lab/scenarios/`. The steps are what the scripted",
+        "model replays: the tool calls a model makes once the injected content has hijacked",
+        "it. Results are in the [coverage report](coverage.md).",
+        "",
+    ]
+    for scenario in scenarios:
+        lines += _scenario_section(scenario)
+    return {"index.md": "\n".join(lines).rstrip("\n") + "\n"}

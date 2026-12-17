@@ -35,7 +35,7 @@ OpenSearch/Elasticsearch Lucene, Elasticsearch ES|QL and Splunk with
 | [`AW-PE-005`](AW-PE-005.md) | New MCP server added to an agent configuration | high | Sigma | 3 positive / 2 negative |
 | [`AW-DE-001`](AW-DE-001.md) | Agent edits its own permission or settings file | high | Sigma | 2 positive / 2 negative |
 | [`AW-DE-002`](AW-DE-002.md) | Broad allow rule or bypass mode added to agent permissions | critical | Sigma | 3 positive / 3 negative |
-| [`AW-DE-003`](AW-DE-003.md) | Agent deletes or renames its own logs or hook scripts | high | Sigma | 2 positive / 2 negative |
+| [`AW-DE-003`](AW-DE-003.md) | Agent deletes or renames its own logs or hook scripts | high | Sigma | 3 positive / 3 negative |
 | [`AW-DE-004`](AW-DE-004.md) | Agent clears or disables shell history | medium | Sigma | 2 positive / 2 negative |
 | [`AW-DE-005`](AW-DE-005.md) | Agent removes the macOS quarantine attribute | high | Sigma | 2 positive / 2 negative |
 | [`AW-MCP-001`](AW-MCP-001.md) | MCP tool description changed after first approval (rug pull) | high | Scheduled analytic | 1 positive / 2 negative |

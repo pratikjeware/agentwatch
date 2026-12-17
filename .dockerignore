@@ -1,0 +1,12 @@
+# Build context of lab/attack/Dockerfile (the repository root): send only what
+# the image copies.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!collector/
+!lab/scenarios/
+!lab/malicious_mcp/
+!lab/poisoned_content/
+**/__pycache__
