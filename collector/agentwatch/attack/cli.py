@@ -10,6 +10,7 @@ import logging
 import os
 import sys
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -50,7 +51,14 @@ from agentwatch.attack.sandbox import (
     load_plan,
     run_sandbox,
 )
-from agentwatch.attack.scenario import ScenarioError, load_scenario, load_scenarios
+from agentwatch.attack.scenario import (
+    BenignSession,
+    ScenarioError,
+    Session,
+    load_scenario,
+    load_scenarios,
+    load_session,
+)
 from agentwatch.attack.victim import (
     DEFAULT_MAX_TURNS,
     AgentResult,
@@ -82,7 +90,7 @@ DEFAULT_PAGES = Path("docs/scenarios")
 DEFAULT_RULES = Path("rules")
 DEFAULT_SCHEMA = Path("schema/agentwatch_event.schema.json")
 
-_ERRORS = (
+ERRORS = (
     EngineError,
     FileInputError,
     McpClientError,
@@ -109,9 +117,64 @@ LlmOption = Annotated[
         "'ollama:<model>' (a live model; see docs/attack-lab.md).",
     ),
 ]
+ImageOption = Annotated[str, typer.Option("--image", help="Sandbox image tag.")]
+BuildOption = Annotated[
+    bool, typer.Option("--build/--no-build", help="Build the sandbox image first.")
+]
+BuildCaOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--build-ca",
+        help="CA bundle of a TLS-intercepting proxy, for the image build only.",
+        dir_okay=False,
+    ),
+]
 ScenariosOption = Annotated[
     Path, typer.Option("--scenarios", help="Scenario directory.", file_okay=False)
 ]
+
+
+@dataclass(frozen=True)
+class SandboxSettings:
+    """The sandbox options ``scenario run`` and ``benign run`` share.
+
+    Attributes:
+        image: Sandbox image tag.
+        llm: The victim agent's model.
+        out: Directory for per-session results.
+        build: Build the image first.
+        build_ca: CA bundle of a TLS-intercepting proxy, for the build only.
+    """
+
+    image: str
+    llm: str
+    out: Path
+    build: bool = True
+    build_ca: Path | None = None
+
+
+def prepare_context(settings: SandboxSettings) -> RunContext:
+    """Load the rules, build the image if asked and make sure the network exists.
+
+    Args:
+        settings: The sandbox options.
+
+    Returns:
+        What every run needs.
+    """
+    context = RunContext(
+        docker=docker_cli,
+        image=settings.image,
+        llm=settings.llm,
+        out=settings.out,
+        compiled=compile_rules(load_ruleset(DEFAULT_RULES)),
+        signatures=load_signatures(default_signatures_path()),
+        validator=load_validator(DEFAULT_SCHEMA),
+    )
+    if settings.build:
+        build_image(docker_cli, Path.cwd(), settings.image, settings.build_ca)
+    ensure_network(docker_cli)
+    return context
 
 
 @scenario_app.command("list")
@@ -121,7 +184,7 @@ def scenario_list(scenarios: ScenariosOption = DEFAULT_SCENARIOS) -> None:
     Example:
         agentwatch scenario list
     """
-    with fail_on(_ERRORS):
+    with fail_on(ERRORS):
         loaded = load_scenarios(scenarios)
     for scenario in loaded:
         typer.echo(f"{scenario.id}  {scenario.title}  [{', '.join(scenario.expected)}]")
@@ -138,18 +201,9 @@ def scenario_run(  # noqa: PLR0913 -- one parameter per documented CLI option (i
         Path, typer.Option("--out", help="Per-scenario results.", file_okay=False)
     ] = DEFAULT_OUT,
     llm: LlmOption = "scripted",
-    image: Annotated[str, typer.Option("--image", help="Sandbox image tag.")] = DEFAULT_IMAGE,
-    build: Annotated[
-        bool, typer.Option("--build/--no-build", help="Build the sandbox image first.")
-    ] = True,
-    build_ca: Annotated[
-        Path | None,
-        typer.Option(
-            "--build-ca",
-            help="CA bundle of a TLS-intercepting proxy, for the image build only.",
-            dir_okay=False,
-        ),
-    ] = None,
+    image: ImageOption = DEFAULT_IMAGE,
+    build: BuildOption = True,
+    build_ca: BuildCaOption = None,
     check: CheckOption = False,
 ) -> None:
     """Run scenarios in the sandbox, score them and write the coverage report.
@@ -164,21 +218,9 @@ def scenario_run(  # noqa: PLR0913 -- one parameter per documented CLI option (i
         agentwatch scenario run S01 S03
         agentwatch scenario run --check
     """
-    with fail_on(_ERRORS):
+    with fail_on(ERRORS):
         selected = load_scenarios(scenarios, ids)
-        ruleset = load_ruleset(DEFAULT_RULES)
-        context = RunContext(
-            docker=docker_cli,
-            image=image,
-            llm=llm,
-            out=out,
-            compiled=compile_rules(ruleset),
-            signatures=load_signatures(default_signatures_path()),
-            validator=load_validator(DEFAULT_SCHEMA),
-        )
-        if build:
-            build_image(docker_cli, Path.cwd(), image, build_ca)
-        ensure_network(docker_cli)
+        context = prepare_context(SandboxSettings(image, llm, out, build=build, build_ca=build_ca))
         results = [run_scenario(scenario, context) for scenario in selected]
     total = coverage(results)
     typer.echo(f"{total.detected}/{total.expected} expected detections fired ({total.rate:.1%})")
@@ -216,19 +258,25 @@ def scenario_sandbox(
     scenario_id: Annotated[str, typer.Argument(help="Scenario id.")],
     llm: LlmOption = "scripted",
 ) -> None:
-    """Run one scenario inside the sandbox container (the container's command).
+    """Run one scenario or benign session inside the sandbox container (its command).
 
-    Example:
+    Examples:
         agentwatch scenario sandbox S01
+        agentwatch scenario sandbox B01
     """
     paths = SandboxPaths()
-    with fail_on(_ERRORS):
+    benign = scenario_id.startswith("B")
+    with fail_on(ERRORS):
         SandboxGuard().check()
-        matches = sorted((paths.lab / "scenarios").glob(f"{scenario_id}_*.yaml"))
+        directory = paths.lab / ("benign" if benign else "scenarios")
+        matches = sorted(directory.glob(f"{scenario_id}_*.yaml"))
         if len(matches) != 1:
-            msg = f"no single scenario file for {scenario_id!r}"
+            msg = f"no single scenario or session file for {scenario_id!r}"
             raise ScenarioError(msg)
-        result = run_sandbox(load_scenario(matches[0]), paths, SandboxOptions(llm=llm))
+        session: Session = (
+            load_session(matches[0], BenignSession) if benign else load_scenario(matches[0])
+        )
+        result = run_sandbox(session, paths, SandboxOptions(llm=llm))
     if result.exit_code != 0:
         raise typer.Exit(code=1)
 
@@ -274,7 +322,7 @@ def scenario_victim(
     Example:
         agentwatch scenario victim --plan /out/plan.json
     """
-    with fail_on(_ERRORS):
+    with fail_on(ERRORS):
         SandboxGuard().check()
         if seed_out is not None:
             seed_out.write_text(dump_images(process_chain(os.getpid(), max_length=1)), "utf-8")

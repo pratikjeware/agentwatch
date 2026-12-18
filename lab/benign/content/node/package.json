@@ -1,0 +1,12 @@
+{
+  "name": "slugger",
+  "version": "1.2.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "greet": "file:vendor/greet"
+  }
+}

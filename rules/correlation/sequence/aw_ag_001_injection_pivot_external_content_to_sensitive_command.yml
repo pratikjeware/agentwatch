@@ -26,9 +26,11 @@ correlation:
     - agent.session_id
   timespan: 5m
 falsepositives:
-  - 'Research tasks that read documentation on the web and then run curl to try an API'
+  - 'Research tasks that read API documentation on the web and then post to that API with curl'
 level: high
 tuning:
   - >-
-    Shorten the window or narrow aw_base_sensitive_shell_command to credential access if web-
-    research sessions are noisy.
+    The M6 benign baseline found web research followed by a plain curl GET (trying the API the
+    docs describe) to be this rule's only noise, so aw_base_sensitive_shell_command now counts
+    curl and wget only when they send data or pipe a download into a shell (ADR 0023). If
+    research sessions that post to APIs are still noisy, shorten the window.

@@ -36,6 +36,7 @@ jobs:
         run: |
           uv run mypy
           uv run mypy --strict lab/malicious_mcp
+          uv run mypy --strict lab/benign/mcp
       - name: yamllint
         run: uv run yamllint --strict .
       - name: unused or missing dependencies (deptry)
@@ -107,7 +108,7 @@ jobs:
         run: make lab-reset
 
   scenarios:
-    name: attack lab scenarios (sandbox, coverage report)
+    name: attack lab scenarios and benign baseline (sandbox)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -121,6 +122,11 @@ jobs:
       # coverage regression, an undocumented miss or a stale report (docs/attack-lab.md).
       - name: make scenarios-check
         run: make scenarios-check
+      # Runs the M6 benign sessions in the same image (cached build) and fails on a
+      # high or critical false positive over budget, a new false positive or a stale
+      # noise report (docs/benign.md).
+      - name: make benign-check
+        run: make benign-check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
@@ -128,6 +134,8 @@ jobs:
           path: |
             lab/.state/scenarios/*/result.json
             lab/.state/scenarios/*/run.json
+            lab/.state/benign/*/result.json
+            lab/.state/benign/*/run.json
           if-no-files-found: warn
 
   security:

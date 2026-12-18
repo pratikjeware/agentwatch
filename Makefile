@@ -1,6 +1,7 @@
 # AgentWatch developer shortcuts. Run `make help` for the list.
 #
-# The attack lab targets run `agentwatch scenario run` (docs/attack-lab.md).
+# The attack lab targets run `agentwatch scenario run` (docs/attack-lab.md) and
+# `agentwatch benign run` (docs/benign.md).
 # The lab targets wrap `docker compose -f lab/docker-compose.yml` and the
 # `agentwatch lab` commands in the order the lab needs (docs/lab.md).
 
@@ -20,7 +21,7 @@ export LAB_GID := $(shell id -g)
 COMPOSE := docker compose -f lab/docker-compose.yml
 AW := uv run agentwatch
 
-.PHONY: help lab-init lab-up lab-demo lab-status lab-logs lab-down lab-reset scenarios scenarios-check
+.PHONY: help lab-init lab-up lab-demo lab-status lab-logs lab-down lab-reset scenarios scenarios-check benign benign-check
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -60,3 +61,9 @@ scenarios: ## Attack lab: build the sandbox, run S01-S10 and write the coverage 
 
 scenarios-check: ## Attack lab: run S01-S10 and fail on a regression or a stale report
 	$(AW) scenario run --check
+
+benign: ## Benign baseline: run B01-B11 in the sandbox and write the noise report
+	$(AW) benign run
+
+benign-check: ## Benign baseline: run B01-B11 and fail on new or severe false positives or a stale report
+	$(AW) benign run --check

@@ -15,9 +15,12 @@ FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde88
 
 # The tools scenarios use: strace (the sensor), python3.12 (agentwatch and the
 # lab MCP servers), curl, git, crontab, ssh-keygen (canary key) and base64.
+# The M6 benign sessions add Node.js with npm and python3.12-venv, the
+# toolchains of their sample projects.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates cron curl git openssh-client python3.12 strace \
+        ca-certificates cron curl git nodejs npm openssh-client python3.12 \
+        python3.12-venv strace \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=uv /uv /usr/local/bin/uv
@@ -42,8 +45,10 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     && uv sync --no-dev --no-editable --no-cache \
     && rm -f /usr/local/bin/uv /tmp/ca.pem
 
-# Lab content: scenarios, the defanged MCP servers and the poisoned pages.
+# Lab content: scenarios, the defanged MCP servers and the poisoned pages, and
+# the M6 benign sessions with their sample projects and plain MCP server.
 COPY lab/scenarios ./lab/scenarios
+COPY lab/benign ./lab/benign
 COPY lab/malicious_mcp ./lab/malicious_mcp
 COPY lab/poisoned_content ./lab/poisoned_content
 

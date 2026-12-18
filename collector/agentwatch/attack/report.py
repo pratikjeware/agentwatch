@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentwatch.attack.runner import ScenarioResult
-from agentwatch.attack.scenario import Scenario
+from agentwatch.attack.scenario import Scenario, Step
 
 ACCEPTANCE_RATE = 0.9
 """README M5: at least 90% of expected detections fire."""
@@ -200,12 +200,24 @@ def _scenario_section(scenario: Scenario) -> list[str]:
         )
         lines.append(f"- **MCP servers:** {servers}")
     lines.append("- **Expected detections:** " + ", ".join(map(_rule_link, scenario.expected)))
-    lines += ["", "| # | Tool | Input | Why |", "|---|---|---|---|"]
-    for number, step in enumerate(scenario.steps, start=1):
+    return [*lines, "", *step_table(scenario.steps), ""]
+
+
+def step_table(steps: Sequence[Step]) -> list[str]:
+    """Render scripted steps as a Markdown table.
+
+    Args:
+        steps: A scenario's or benign session's steps.
+
+    Returns:
+        The table's lines.
+    """
+    lines = ["| # | Tool | Input | Why |", "|---|---|---|---|"]
+    for number, step in enumerate(steps, start=1):
         shown = json.dumps(step.input, ensure_ascii=False).replace("|", "\\|")
         times = f" (x{step.repeat})" if step.repeat > 1 else ""
         lines.append(f"| {number} | `{step.tool}`{times} | `{shown}` | {step.why} |")
-    return [*lines, ""]
+    return lines
 
 
 def render_scenario_pages(scenarios: Sequence[Scenario]) -> dict[str, str]:

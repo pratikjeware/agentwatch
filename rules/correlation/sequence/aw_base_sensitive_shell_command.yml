@@ -5,7 +5,8 @@ name: aw_base_sensitive_shell_command
 status: experimental
 description: >-
   Building block for AW-AG-001: a command run by the agent touches credentials, dumps the
-  environment, or reaches for a network or encoding tool.
+  environment, opens a raw socket, encodes data, or uses curl or wget to send data or to pipe a
+  download into a shell. A plain curl or wget download does not count (ADR 0023).
 author: Pratik Jeware
 date: 2026-12-08
 logsource:
@@ -25,11 +26,31 @@ detection:
       - 'printenv'
       - 'find-generic-password'
       - '/dev/tcp/'
-      - 'curl '
-      - 'wget '
       - 'nc '
       - 'base64'
-  condition: agent_context and sensitive
+  # The M6 benign baseline found that a plain GET (trying an API the docs
+  # describe) was the whole of AW-AG-001's noise; sending data and piping a
+  # download into a shell are what injected instructions do with curl.
+  web_client:
+    process.command_line|contains:
+      - 'curl '
+      - 'wget '
+  sends_or_runs:
+    process.command_line|contains:
+      - ' -d'
+      - '--data'
+      - '--form'
+      - '--json'
+      - ' -T '
+      - '--upload-file'
+      - '--post-'
+      - ' -X POST'
+      - ' -X PUT'
+      - '| sh'
+      - '| bash'
+      - '|sh'
+      - '|bash'
+  condition: agent_context and (sensitive or (web_client and sends_or_runs))
 falsepositives:
-  - 'Ordinary use of curl or base64 by the agent; only meaningful inside a correlation'
+  - 'Ordinary use of base64, or posting to an API by the agent; only meaningful inside a correlation'
 level: informational

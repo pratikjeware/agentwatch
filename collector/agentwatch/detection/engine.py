@@ -18,7 +18,7 @@ backends (ADR 0018). SQLite compares text case-insensitively here
 
 import json
 import sqlite3
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from typing import Any
@@ -240,17 +240,36 @@ def _run(connection: sqlite3.Connection, rule: CompiledRule) -> list[Detection]:
     try:
         if rule.plan is not None:
             alerts, _ = execute_plan(connection, rule.plan, include_events=False)
-            return [
+            return _distinct(
                 Detection(
                     rule.name,
                     tuple(sorted(int(i.split(":", 1)[1]) for i in alert["event_ids"])),
                     dict(alert["group_keys"]),
                 )
                 for alert in alerts
-            ]
+            )
         ensure_fields(connection, {TABLE: rule.required_fields})
         query = f"SELECT {_quote(ROW_ID)} FROM ({rule.query})"  # noqa: S608  # nosec B608 (backend SQL; issue #42)
         return [Detection(rule.name, (int(row[0]),)) for row in connection.execute(query)]
     except (sqlite3.Error, ValueError, RuntimeError) as exc:
         msg = f"{rule.name}: evaluation failed: {exc}"
         raise EngineError(msg) from exc
+
+
+def _distinct(detections: Iterable[Detection]) -> list[Detection]:
+    """Drop repeats of a correlation alert over the same events.
+
+    The backend's ``temporal_ordered`` runtime emits an alert each time a
+    later event completes the sequence again, but reports the same first
+    events for each, so one web fetch followed by six sensitive commands gave
+    six identical AW-AG-001 alerts. An analyst sees one incident; so does the
+    M6 false-positive count (ADR 0023).
+    """
+    seen: set[tuple[tuple[int, ...], tuple[tuple[str, str], ...]]] = set()
+    unique = []
+    for detection in detections:
+        key = (detection.events, tuple(sorted((k, str(v)) for k, v in detection.group.items())))
+        if key not in seen:
+            seen.add(key)
+            unique.append(detection)
+    return unique
