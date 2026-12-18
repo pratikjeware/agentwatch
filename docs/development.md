@@ -131,8 +131,10 @@ re-check the OWASP pages.
    real secrets or key-like strings in a log: gitleaks scans them.
 4. Run `uv run agentwatch rules validate`, `uv run agentwatch rules test` and
    `uv run sigma check --fail-on-issues -c .sigma-validation.yml rules/`.
-5. Run `uv run agentwatch rules docs` (and `uv run agentwatch rules monitors`
-   for a correlation) and commit the generated files.
+5. Run `uv run agentwatch rules docs` and `uv run agentwatch rules coverage`
+   (and `uv run agentwatch rules monitors` for a correlation) and commit the
+   generated files. Rerun `rules coverage` after `make scenarios` too: the
+   coverage page lists the scenarios each rule fired in.
 6. `bash scripts/convert_all.sh` must still convert without errors.
 
 ### Adding a correlation

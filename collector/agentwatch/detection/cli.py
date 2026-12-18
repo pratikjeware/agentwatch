@@ -6,6 +6,7 @@
 * ``rules noise``: replay benign sessions and rank rules by false positives (M6).
 * ``rules monitors``: generate the OpenSearch Alerting monitors (ADR 0019).
 * ``rules docs``: generate the per-rule reference pages.
+* ``rules coverage``: generate the ATT&CK and ATLAS Navigator layers and coverage page (M7).
 * ``analytics run``: run the scheduled first-seen analytics (ADR 0020).
 
 See ``docs/usage.md`` for examples and expected output.
@@ -21,7 +22,7 @@ from typing import Annotated, Any
 import typer
 
 from agentwatch.backlog import BacklogError, load_backlog
-from agentwatch.catalog import Catalog, CatalogError
+from agentwatch.catalog import Catalog, CatalogError, Framework
 from agentwatch.cliutil import CheckOption, fail_on, write_or_check
 from agentwatch.detection.analytics import (
     ANALYTICS,
@@ -32,7 +33,18 @@ from agentwatch.detection.analytics import (
     run_first_seen,
     search_events,
 )
-from agentwatch.detection.docs import DocsError, DocsInput, render_pages, update_nav
+from agentwatch.detection.coverage import (
+    ATLAS_LAYER_FILE,
+    LAYER_FILE,
+    CoverageError,
+    atlas_layer,
+    attack_layer,
+    build_coverage,
+    load_scenario_hits,
+    render_layer,
+    render_page,
+)
+from agentwatch.detection.docs import DocsError, DocsInput, render_pages, rule_status, update_nav
 from agentwatch.detection.engine import EngineError, compile_rules, evaluate
 from agentwatch.detection.monitors import MonitorError, build_monitors, render_monitor
 from agentwatch.detection.noise import (
@@ -76,6 +88,8 @@ DEFAULT_MONITORS = Path("lab/monitors")
 DEFAULT_DOCS = Path("docs/rules")
 DEFAULT_MKDOCS = Path("mkdocs.yml")
 DEFAULT_LAB_DIR = Path("lab")
+DEFAULT_COVERAGE = Path("docs/coverage")
+DEFAULT_SCENARIO_SUMMARY = Path("lab/scenarios/coverage.json")
 DURATION = re.compile(r"^(?P<count>\d+)(?P<unit>[smhd])$")
 UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 
@@ -83,6 +97,7 @@ _ERRORS = (
     AnalyticsError,
     BacklogError,
     CatalogError,
+    CoverageError,
     DocsError,
     EngineError,
     FileInputError,
@@ -371,6 +386,46 @@ def rules_docs(  # noqa: PLR0913 -- one parameter per documented CLI option
     for name, content in pages.items():
         write_or_check(out / name, content, check=check, regenerate="agentwatch rules docs")
     write_or_check(mkdocs, nav, check=check, regenerate="agentwatch rules docs")
+
+
+@rules_app.command("coverage")
+def rules_coverage(  # noqa: PLR0913 -- one parameter per documented CLI option
+    *,
+    rules: RulesOption = DEFAULT_RULES,
+    backlog: BacklogOption = DEFAULT_BACKLOG,
+    mappings: MappingsOption = DEFAULT_MAPPINGS,
+    scenarios: Annotated[
+        Path,
+        typer.Option(
+            "--scenarios", help="Scenario summary from `agentwatch scenario run`.", dir_okay=False
+        ),
+    ] = DEFAULT_SCENARIO_SUMMARY,
+    out: Annotated[
+        Path, typer.Option("--out", help="Directory for the layers and page.", file_okay=False)
+    ] = DEFAULT_COVERAGE,
+    check: CheckOption = False,
+) -> None:
+    """Generate the ATT&CK and ATLAS Navigator layers and the coverage page.
+
+    Writes attack-layer.json, atlas-layer.json and index.md (ATT&CK, ATLAS and
+    OWASP tables) under --out.
+
+    Example:
+        agentwatch rules coverage --check
+    """
+    with fail_on(_ERRORS):
+        catalog = Catalog.from_directory(mappings)
+        entries = load_backlog(backlog, catalog)
+        by_name = load_ruleset(rules).by_name()
+        statuses = {entry.id: rule_status(entry, by_name) for entry in entries}
+        coverage = build_coverage(entries, statuses, load_scenario_hits(scenarios), catalog)
+        files = {
+            LAYER_FILE: render_layer(attack_layer(coverage.get(Framework.ATTACK, []), catalog)),
+            ATLAS_LAYER_FILE: render_layer(atlas_layer(coverage.get(Framework.ATLAS, []), catalog)),
+            "index.md": render_page(coverage, catalog),
+        }
+    for name, content in files.items():
+        write_or_check(out / name, content, check=check, regenerate="agentwatch rules coverage")
 
 
 def parse_duration(text: str) -> timedelta:

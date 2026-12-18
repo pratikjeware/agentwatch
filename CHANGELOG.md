@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- M7 framework coverage: `agentwatch rules coverage` writes an ATT&CK
+  Navigator layer (`docs/coverage/attack-layer.json`, layer format 4.5,
+  Linux and macOS), an ATLAS Navigator layer
+  (`docs/coverage/atlas-layer.json`) and the
+  [coverage page](docs/coverage/index.md) with ATT&CK, ATLAS and OWASP tables
+  naming the rules per identifier and the scenarios they fired in. 37 ATT&CK
+  and 24 ATLAS techniques are covered by implemented rules. CI and
+  pre-commit run it with `--check`. ADR 0025 records why this is a CLI
+  command rather than `scripts/coverage.py` and why the files live under
+  `docs/`.
+
 - M6 benign baseline: `agentwatch benign list` and `agentwatch benign run`
   (`make benign`, `make benign-check`) run eleven benign coding sessions
   (`lab/benign/B01`-`B11`: tests, npm, git branches and pushes, virtual

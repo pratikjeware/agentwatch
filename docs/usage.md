@@ -316,6 +316,7 @@ logs in `tests/logs/<rule name>/`, and every command takes `--rules DIR`
 | `rules scan FILE...` | Every detection over event files; one JSON alert per line |
 | `rules monitors` | Generate the OpenSearch Alerting monitors in `lab/monitors/` ([ADR 0019](decisions/0019-correlations-monitors-and-rule-scope.md)) |
 | `rules docs` | Generate `docs/rules/` and the rule pages in the `mkdocs.yml` navigation |
+| `rules coverage` | Generate the ATT&CK and ATLAS Navigator layers and the ATT&CK, ATLAS and OWASP [coverage page](coverage/index.md) ([ADR 0025](decisions/0025-coverage-layer-and-tables.md)) |
 
 ### `agentwatch rules validate`
 
@@ -398,6 +399,40 @@ longer exist; `agentwatch lab setup` installs them. `docs` writes
 `--out DIR` (default `docs/rules`) and updates `--mkdocs FILE` (default
 `mkdocs.yml`) between its `BEGIN`/`END generated rule pages` markers. With
 `--check`, both exit 1 instead of writing if a file is stale (CI uses this).
+
+### `agentwatch rules coverage`
+
+Writes `docs/coverage/attack-layer.json`, an
+[ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/) layer
+(format 4.5, Linux and macOS), `docs/coverage/atlas-layer.json`, the same for
+the [ATLAS Navigator](https://mitre-atlas.github.io/atlas-navigator/), and
+`docs/coverage/index.md`, one table per
+framework listing the rules that map to each ATT&CK, ATLAS and OWASP
+identifier and the attack scenarios in which they fired. It reads the
+backlog, the rules, the pinned catalogue and the committed scenario summary.
+A technique's score is the number of implemented rules (Sigma, correlation
+or scheduled analytic) mapped to it; one only a deferred rule maps to is grey.
+With `--check` it exits 1 if any of the files is stale (CI uses this).
+
+| Option | Default | Effect |
+|---|---|---|
+| `--rules DIR` | `rules` | Rules directory |
+| `--backlog FILE` | `backlog/rules.yaml` | Backlog |
+| `--mappings DIR` | `mappings` | Catalogue files |
+| `--scenarios FILE` | `lab/scenarios/coverage.json` | Scenario summary from `agentwatch scenario run` |
+| `--out DIR` | `docs/coverage` | Where the layers and page go |
+| `--check` | off | Compare instead of writing |
+
+```console
+$ uv run agentwatch rules coverage
+INFO agentwatch.cli: wrote docs/coverage/attack-layer.json
+INFO agentwatch.cli: wrote docs/coverage/atlas-layer.json
+INFO agentwatch.cli: wrote docs/coverage/index.md
+```
+
+To view a layer, open it from the published site
+([links on the coverage page](coverage/index.md#navigator-layers)) or load
+the file in the Navigator with *Open Existing Layer > Upload from local*.
 
 ### `scripts/convert_all.sh`
 

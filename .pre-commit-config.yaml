@@ -68,12 +68,14 @@ repos:
           && uv run --frozen agentwatch rules validate
           && uv run --frozen agentwatch rules test
           && uv run --frozen agentwatch rules monitors --check
-          && uv run --frozen agentwatch rules docs --check'
+          && uv run --frozen agentwatch rules docs --check
+          && uv run --frozen agentwatch rules coverage --check'
         language: system
         # (?x): verbose regex, so the alternatives can span lines.
         files: |
           (?x)^(rules/|tests/logs/|backlog/|mappings/|schema/|lab/monitors/|docs/rules/
-          |mkdocs\.yml|\.sigma-validation\.yml|collector/agentwatch/)
+          |mkdocs\.yml|\.sigma-validation\.yml|collector/agentwatch/
+          |docs/coverage/|lab/scenarios/coverage\.json)
         pass_filenames: false
       - id: event-schema
         name: event schema drift

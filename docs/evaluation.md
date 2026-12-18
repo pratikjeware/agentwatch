@@ -69,8 +69,8 @@ numbers on the M3 lab (OpenSearch 3.10.1).
 | Test logs passing (SQLite harness) | 168 of 168 (82 positive, 86 negative) | `uv run agentwatch rules test` or `uv run pytest -q tests/test_rules.py` |
 | Test logs passing in OpenSearch | 162 of 162: 144 Lucene query checks (single-event and base rules) and 18 monitor dry runs (correlations); the 6 analytic logs run only in the harness | `uv run pytest -q tests/e2e/test_monitors_e2e.py` on a running lab |
 | Backends supported | 4 (Lucene for OpenSearch and Elasticsearch, ES\|QL, Splunk SPL, SQLite) with 0 conversion errors | `bash scripts/convert_all.sh` |
-| ATLAS techniques covered | 24 distinct (target ≥ 8) | Backlog entries without `deferred`, from `backlog/rules.yaml` |
-| ATT&CK techniques covered | 37 distinct | Same |
+| ATLAS techniques covered | 24 distinct (target ≥ 8) | `uv run agentwatch rules coverage`; the [coverage page](coverage/index.md) and [ATLAS layer](coverage/atlas-layer.json) count implemented rules only |
+| ATT&CK techniques covered | 37 distinct (1 more planned: T1071.004, AW-EX-005 deferred) | Same; the [Navigator layer](coverage/attack-layer.json) |
 | Harness run time | under 1 s for all 168 logs | `time uv run agentwatch rules test` |
 
 Every rule's reference page lists its test logs; the

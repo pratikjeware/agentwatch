@@ -218,6 +218,8 @@ flowchart LR
     P --> LU[Lucene backend<br/>+ agentwatch_opensearch] --> M[rules monitors<br/>lab/monitors/*.json] --> OS[(OpenSearch Alerting)]
     P --> CV[scripts/convert_all.sh] --> D[dist/: lucene, esql, splunk, sqlite]
     R --> DOC[rules docs<br/>docs/rules/*.md]
+    B --> COV[rules coverage<br/>docs/coverage/: Navigator layers + tables]
+    SJ[lab/scenarios/coverage.json] --> COV
     E[(agentwatch-events-*)] --> A[analytics run<br/>AW-EX-003, AW-MCP-001]
 ```
 
