@@ -15,7 +15,7 @@
 
 ## Description
 
-The agent ran the macOS security tool to read a password or dump the keychain. A prompt- injected agent can read stored tokens and passwords this way without touching any credential file.
+The agent ran the macOS security tool to read a password or dump the keychain. A prompt- injected agent can read stored tokens and passwords this way without touching any credential file. Claude Code itself reads its own login token, the "Claude Code-credentials" item, by running security directly (lineage depth 1) every few minutes; that read is excluded. The same read from a shell or any other process the agent starts (depth 2 or more) still alerts.
 
 ## Rule
 
@@ -27,7 +27,9 @@ status: experimental
 description: >-
   The agent ran the macOS security tool to read a password or dump the keychain. A prompt-
   injected agent can read stored tokens and passwords this way without touching any credential
-  file.
+  file. Claude Code itself reads its own login token, the "Claude Code-credentials" item, by
+  running security directly (lineage depth 1) every few minutes; that read is excluded. The same
+  read from a shell or any other process the agent starts (depth 2 or more) still alerts.
 author: Pratik Jeware
 date: 2026-12-08
 tags:
@@ -48,7 +50,11 @@ detection:
       - 'find-generic-password'
       - 'find-internet-password'
       - 'dump-keychain'
-  condition: agent_context and keychain_read
+  agent_runtime_child:
+    agent.depth: 1
+  own_login_item:
+    process.command_line|contains: 'Claude Code-credentials'
+  condition: agent_context and keychain_read and not (agent_runtime_child and own_login_item)
 falsepositives:
   - >-
     A build or release script that the user asked the agent to run reads a signing or API token from
@@ -83,7 +89,9 @@ tuning:
 
 | File | Expect |
 |---|---|
+| [`negative_claude_reads_own_login_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_claude_reads_own_login_token.ndjson) | no alert |
 | [`negative_security_list_keychains.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_security_list_keychains.ndjson) | no alert |
 | [`negative_user_shell_outside_agent.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_user_shell_outside_agent.ndjson) | no alert |
 | [`positive_bash_tool_dump_keychain.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_dump_keychain.ndjson) | alert |
 | [`positive_security_find_generic_password.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_security_find_generic_password.ndjson) | alert |
+| [`positive_shell_reads_claude_login_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_shell_reads_claude_login_token.ndjson) | alert |

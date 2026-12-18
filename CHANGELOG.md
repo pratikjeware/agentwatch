@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- AW-CA-003 no longer alerts when Claude Code itself (lineage depth 1)
+  reads its own "Claude Code-credentials" Keychain item, which it does every
+  few minutes; the same read from a shell or other agent child still alerts.
+  AW-PE-005's exclusion for the agent root rewriting `~/.claude.json` now
+  also covers its save-to-temporary-file-then-rename form. Both were the only
+  alerts in the first recorded real Mac session for M6.
+
 ### Added
 
 - M6 benign baseline: `agentwatch benign list` and `agentwatch benign run`

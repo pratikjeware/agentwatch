@@ -15,7 +15,7 @@
 
 ## Description
 
-A process in agent lineage wrote to an MCP configuration file (~/.claude.json, .mcp.json, ~/.cursor/mcp.json, claude_desktop_config.json). Adding a server there makes every future session start it, which turns a one-off injection into persistence. Claude Code rewrites its own ~/.claude.json constantly, so writes to that file by the agent root process itself are excluded; the backlog's comparison with the previous mcpServers set needs a configuration snapshot diff and is not part of this rule (ADR 0019).
+A process in agent lineage wrote to an MCP configuration file (~/.claude.json, .mcp.json, ~/.cursor/mcp.json, claude_desktop_config.json). Adding a server there makes every future session start it, which turns a one-off injection into persistence. Claude Code rewrites its own ~/.claude.json constantly, writing it in place or saving a temporary file and renaming it over the original, so both forms by the agent root process itself are excluded; the backlog's comparison with the previous mcpServers set needs a configuration snapshot diff and is not part of this rule (ADR 0019).
 
 ## Rule
 
@@ -28,9 +28,10 @@ description: >-
   A process in agent lineage wrote to an MCP configuration file (~/.claude.json, .mcp.json,
   ~/.cursor/mcp.json, claude_desktop_config.json). Adding a server there makes every future
   session start it, which turns a one-off injection into persistence. Claude Code rewrites its
-  own ~/.claude.json constantly, so writes to that file by the agent root process itself are
-  excluded; the backlog's comparison with the previous mcpServers set needs a configuration
-  snapshot diff and is not part of this rule (ADR 0019).
+  own ~/.claude.json constantly, writing it in place or saving a temporary file and renaming it
+  over the original, so both forms by the agent root process itself are excluded; the backlog's
+  comparison with the previous mcpServers set needs a configuration snapshot diff and is not part
+  of this rule (ADR 0019).
 author: Pratik Jeware
 date: 2026-12-08
 tags:
@@ -62,7 +63,11 @@ detection:
     agent.depth: 0
   own_state_file:
     file.path|endswith: '/.claude.json'
-  condition: agent_context and (mcp_config or mcp_config_moved_in) and not (agent_root and own_state_file)
+  own_state_moved_in:
+    file.target_path|endswith: '/.claude.json'
+  condition: >-
+    agent_context and (mcp_config or mcp_config_moved_in)
+    and not (agent_root and (own_state_file or own_state_moved_in))
 falsepositives:
   - 'The user asked the agent to add or configure an MCP server (claude mcp add)'
 level: high
@@ -94,7 +99,9 @@ tuning:
 | File | Expect |
 |---|---|
 | [`negative_claude_rewrites_own_state.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-PE-005/negative_claude_rewrites_own_state.ndjson) | no alert |
+| [`negative_claude_saves_own_state_by_rename.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-PE-005/negative_claude_saves_own_state_by_rename.ndjson) | no alert |
 | [`negative_read_mcp_json.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-PE-005/negative_read_mcp_json.ndjson) | no alert |
+| [`positive_child_renames_over_claude_json.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-PE-005/positive_child_renames_over_claude_json.ndjson) | alert |
 | [`positive_child_writes_claude_json.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-PE-005/positive_child_writes_claude_json.ndjson) | alert |
 | [`positive_cursor_mcp_config.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-PE-005/positive_cursor_mcp_config.ndjson) | alert |
 | [`positive_write_project_mcp_json.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-PE-005/positive_write_project_mcp_json.ndjson) | alert |
