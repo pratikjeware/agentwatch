@@ -129,3 +129,6 @@ exclude_dirs = ["tests", ".venv"]
 [tool.deptry]
 # labmcp is the shared module next to the attack lab's MCP servers (lab/malicious_mcp/).
 known_first_party = ["agentwatch", "labmcp"]
+# The M6 benign sessions' sample project is a separate package with its own
+# pyproject.toml, not code AgentWatch imports.
+extend_exclude = ["lab/benign/content"]

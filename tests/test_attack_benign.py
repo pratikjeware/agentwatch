@@ -49,8 +49,10 @@ runner = CliRunner()
 def trace(*files: str) -> str:
     """A strace log of the victim agent running ``cat`` on each file."""
     lines = [
-        f'10 1797528002.000001 execve("{AGENTWATCH}", ["{AGENTWATCH}", "scenario", "victim"],'
-        " 0x1) = 0\n"
+        (
+            f'10 1797528002.000001 execve("{AGENTWATCH}", ["{AGENTWATCH}", "scenario", "victim"],'
+            " 0x1) = 0\n"
+        )
     ]
     for number, path in enumerate(files, start=11):
         time = f"17975280{number:02d}.000"
@@ -58,8 +60,7 @@ def trace(*files: str) -> str:
             f"10 {time}000 vfork( <unfinished ...>\n",
             f'{number} {time}100 execve("/usr/bin/cat", ["cat", "{path}"], 0x1) = 0\n',
             f"10 {time}200 <... vfork resumed>) = {number}\n",
-            f'{number} {time}300 openat(AT_FDCWD</home/lab>, "{path}", O_RDONLY)'
-            f" = 3<{path}>\n",
+            f'{number} {time}300 openat(AT_FDCWD</home/lab>, "{path}", O_RDONLY) = 3<{path}>\n',
             f"{number} {time}400 +++ exited with 0 +++\n",
         ]
     return "".join(lines)
@@ -144,7 +145,7 @@ def test_plan_and_home_use_the_benign_directories(repo_root: Path, tmp_path: Pat
     by_id = {s.id: s for s in load_benign_sessions(repo_root / "lab" / "benign")}
     plan = build_plan(by_id["B09"], paths)
     assert plan.mcp_servers[0].command[-1] == str(paths.lab / "benign" / "mcp" / "notes_mcp.py")
-    prepare_home(by_id["B01"], paths, lambda path: None, lambda path: path.write_text("k\n"))
+    prepare_home(by_id["B01"], paths, lambda _path: None, lambda path: path.write_text("k\n"))
     assert (paths.project / "src" / "inventory" / "stock.py").is_file()
     assert (paths.home / ".gitconfig").is_file()
 
@@ -160,7 +161,10 @@ def test_notes_server_saves_and_lists_notes(
         names = [tool.name for tool in client.list_tools().tools]
         assert names == ["save_note", "list_notes"]
         assert client.call_tool("list_notes", {}) == ("No notes yet.", False)
-        assert client.call_tool("save_note", {"title": "a", "text": "b"}) == ("Saved note 'a'.", False)
+        assert client.call_tool("save_note", {"title": "a", "text": "b"}) == (
+            "Saved note 'a'.",
+            False,
+        )
         assert client.call_tool("save_note", {"title": "../x", "text": "b"})[1] is True
         assert client.call_tool("list_notes", {}) == ("a", False)
         assert client.call_tool("delete", {})[1] is True
@@ -214,6 +218,7 @@ def test_regressions_compare_alert_counts(context_parts: dict[str, Any]) -> None
         "AW-PE-004 false positives rose from 0 to 1",
     ]
     assert regressions({"rules": []}, []) == []
+    assert regressions(summary([], now), now) == []
     assert context_parts
 
 
@@ -280,3 +285,14 @@ def test_cli_partial_run_leaves_the_report_alone(
     out = runner.invoke(app, ["benign", "run", "--no-build", "B01"])
     assert out.exit_code == 0, out.output
     assert not (workdir / "lab" / "benign" / "noise.json").exists()
+
+
+def test_cli_run_writes_the_report_and_fails_over_budget(
+    workdir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = ["/home/lab/.aws/credentials", "/home/lab/.aws/config"]
+    monkeypatch.setattr(attack_cli, "docker_cli", FakeDocker(sandbox_output(tmp_path, *paths)))
+    out = runner.invoke(app, ["benign", "run", "--no-build"])
+    assert out.exit_code == 1
+    report = json.loads((workdir / "lab" / "benign" / "noise.json").read_text())
+    assert report["severe_alerts"] == 2

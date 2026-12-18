@@ -54,6 +54,7 @@ nav:
   - Event schema: schema.md
   - Search lab: lab.md
   - Attack lab: attack-lab.md
+  - Benign baseline: benign.md
   - Development: development.md
   - Evaluation: evaluation.md
   - Reference:
@@ -61,6 +62,9 @@ nav:
       - Attack scenarios:
           - Catalogue: scenarios/index.md
           - Coverage report: scenarios/coverage.md
+      - Benign sessions:
+          - Catalogue: benign/index.md
+          - Noise report: benign/noise.md
       - Detection rules:
           # BEGIN generated rule pages (agentwatch rules docs)
           - Overview: rules/index.md
@@ -123,6 +127,7 @@ nav:
       - 0020 Scheduled first-seen analytics: decisions/0020-scheduled-first-seen-analytics.md
       - 0021 Attack lab sandbox and strace sensor: decisions/0021-attack-lab-sandbox-and-strace-sensor.md
       - 0022 Fast hook entry point: decisions/0022-fast-hook-entry-point.md
+      - 0023 Benign baseline and false-positive budget: decisions/0023-benign-baseline-and-false-positive-budget.md
   - Milestones:
       - M0 Setup and research: milestones/M0.md
       - M1 Telemetry collection: milestones/M1.md
@@ -130,3 +135,4 @@ nav:
       - M3 Search lab: milestones/M3.md
       - M4 Detection rules: milestones/M4.md
       - M5 Attack lab: milestones/M5.md
+      - M6 Benign baseline: milestones/M6.md

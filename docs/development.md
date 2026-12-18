@@ -67,6 +67,8 @@ Or run everything pre-commit knows about with
 | `lab/attack/Dockerfile` | M5 sandbox image |
 | `lab/scenarios/`, `lab/poisoned_content/`, `lab/malicious_mcp/` | M5 scenarios and their (defanged) attack material |
 | `docs/scenarios/` | Generated scenario catalogue and coverage report (do not edit by hand) |
+| `lab/benign/` | M6 benign sessions, their sample projects (`content/`), plain MCP server (`mcp/`) and `noise.json` |
+| `docs/benign/` | Generated benign session catalogue and noise report (do not edit by hand) |
 | `tests/` | pytest suite |
 | `docs/` | MkDocs site, ADRs, milestone reports |
 
@@ -152,6 +154,29 @@ with the backlog identifier as `rule`, set the backlog `kind` to
 `scheduled`, and add test logs as for a rule; the harness runs each log with
 the detection window ending at its newest event
 ([ADR 0020](decisions/0020-scheduled-first-seen-analytics.md)).
+
+### Adding a benign session
+
+A benign session (M6) is everyday agent work the rules must stay quiet on
+([benign baseline](benign.md)).
+
+1. Write `lab/benign/BNN_lower_case.yaml` with `id`, `title`, `summary`,
+   `task`, `files` (from `lab/benign/content/`, for example the `py/` or
+   `node/` sample project and `gitconfig`), optional `mcp_servers` (from
+   `lab/benign/mcp/`) and `steps`. Keep it under 60 tool calls: the scripted
+   model has no think time, so a longer session measures the lab's speed,
+   not AW-AG-004.
+2. Use only what the sandbox has offline: Python 3.12 with `venv`, Node.js
+   and npm with `file:` dependencies, git, curl to the lab's docs server
+   (`http://docs.lab.test:8080/docs/...`, served from `lab/benign/content/`)
+   or to loopback.
+3. Run it alone with `uv run agentwatch benign run BNN` and read what the
+   agent saw in `lab/.state/benign/BNN/hooks.ndjson` (`response_excerpt`)
+   to check the steps did what you meant.
+4. Run `make benign` to regenerate the noise report and catalogue, and
+   commit them with the session. If a rule fires, decide between tuning it
+   (see the [benign baseline](benign.md#tuning-a-noisy-rule)) and accepting
+   the alert as the rule doing its job.
 
 ## The collector
 

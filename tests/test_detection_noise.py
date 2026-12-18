@@ -96,7 +96,9 @@ def test_a_repeated_sequence_is_one_alert(compiled: Any) -> None:
     # The backend reports one alert per later matching event, all with the same events.
     case = REPO_ROOT / "tests" / "logs" / "AW-AG-001" / "positive_webfetch_then_cat_ssh_key.ndjson"
     events = events_of(case)
-    again = [dict(events[-1], **{"@timestamp": f"2026-12-08T10:01:{s:02d}.000000Z"}) for s in (1, 2)]
+    again = [
+        dict(events[-1], **{"@timestamp": f"2026-12-08T10:01:{s:02d}.000000Z"}) for s in (1, 2)
+    ]
     detections = evaluate(compiled, events + again, ["AW-AG-001"])
     assert len(detections) == 1
 

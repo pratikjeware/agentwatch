@@ -8,6 +8,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- M6 benign baseline: `agentwatch benign list` and `agentwatch benign run`
+  (`make benign`, `make benign-check`) run eleven benign coding sessions
+  (`lab/benign/B01`-`B11`: tests, npm, git branches and pushes, virtual
+  environments, a dev server, docs-driven edits, shell and git-hook setup,
+  cleanup, an MCP notes server, a settings change, git's credential helper)
+  in the attack-lab sandbox and write the noise report
+  (`lab/benign/noise.json`, `docs/benign/noise.md`, `docs/benign/index.md`).
+  A run fails when a high or critical rule raises more than one false
+  positive per eight hours (at least one), when a canary reaches the lab
+  listener, and with `--check` when any rule raises more false positives
+  than the committed report. CI runs it after the scenarios.
+- `agentwatch rules noise SESSIONS...` replays recorded benign sessions
+  (event files or one directory per day) through every rule and analytic
+  and prints rules by false positives with their rate per eight hours.
+- Sample projects, docs pages and a plain notes MCP server for the benign
+  sessions (`lab/benign/content/`, `lab/benign/mcp/`); the sandbox image
+  adds Node.js, npm and `python3.12-venv`.
+- ADR 0023, the benign baseline guide (`docs/benign.md`) and the M6 report.
+
 - M5 attack lab: `agentwatch scenario list` and `agentwatch scenario run`
   (`make scenarios`, `make scenarios-check`) run ten attack scenarios
   (`lab/scenarios/S01`-`S10`) in a sandbox container (`lab/attack/Dockerfile`:
@@ -33,6 +52,20 @@ All notable changes to this project are documented here. The format follows
   installation, development and evaluation updates; the M5 report.
 
 ### Fixed
+
+- Correlation alerts are counted once per rule, event set and group: the
+  SQLite backend's `temporal_ordered` runtime repeated an AW-AG-001 alert
+  for every later matching event, with the same events each time.
+- AW-CA-006 no longer fires when npm, which runs as `node /usr/bin/npm` on
+  Linux, reads `~/.npmrc`, or when a program or test suite the agent runs
+  loads the project's `.env` at start-up; inline code (`python -c`,
+  `node -e`, stdin) and the agent's own reads still alert.
+- AW-AG-001 no longer fires when the agent reads API docs and then tries
+  the API with a plain curl GET: its building block
+  `aw_base_sensitive_shell_command` counts curl and wget only when they
+  send data or pipe a download into a shell. False positives on the benign
+  sessions fell from 22 to 3 (high or critical: 5 to 1), with all 42
+  expected attack detections kept.
 
 - Process start times from psutil on Linux are now precise (psutil derives
   them from a whole-second boot time, up to a second early), and the lineage
