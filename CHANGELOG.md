@@ -46,7 +46,8 @@ All notable changes to this project are documented here. The format follows
   sessions (`lab/benign/content/`, `lab/benign/mcp/`); the sandbox image
   adds Node.js, npm and `python3.12-venv`.
 - ADR 0023, the benign baseline guide (`docs/benign.md`) and the M6 report.
-- ADR 0024 on Claude Code's own keychain read and config saves.
+- ADR 0024 on Claude Code's own keychain read and config saves, and ADR
+  0025 on the GitHub CLI's keychain read.
 
 - M5 attack lab: `agentwatch scenario list` and `agentwatch scenario run`
   (`make scenarios`, `make scenarios-check`) run ten attack scenarios
@@ -94,6 +95,10 @@ All notable changes to this project are documented here. The format follows
   `~/.claude.json` by renaming a temporary file over it: its agent-root
   exclusion covered in-place writes only. Both were the only alerts in the
   first recorded hour on macOS (ADR 0024).
+- AW-CA-003 no longer fires when the GitHub CLI reads its own token
+  (`security find-generic-password -s gh:<host>` run by `gh`), which it
+  does on every API call; it now also matches `gh auth token`, which
+  prints that token (ADR 0025).
 
 - Process start times from psutil on Linux are now precise (psutil derives
   them from a whole-second boot time, up to a second early), and the lineage

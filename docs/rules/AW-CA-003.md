@@ -15,7 +15,7 @@
 
 ## Description
 
-The agent ran the macOS security tool to read a password or dump the keychain. A prompt- injected agent can read stored tokens and passwords this way without touching any credential file.
+The agent ran the macOS security tool to read a password or dump the keychain, or asked the GitHub CLI to print its keychain-stored token (gh auth token). A prompt-injected agent can read stored tokens and passwords this way without touching any credential file.
 
 ## Rule
 
@@ -25,9 +25,9 @@ id: db394500-48d9-5c9f-aa7c-71c0991759b6
 name: AW-CA-003
 status: experimental
 description: >-
-  The agent ran the macOS security tool to read a password or dump the keychain. A prompt-
-  injected agent can read stored tokens and passwords this way without touching any credential
-  file.
+  The agent ran the macOS security tool to read a password or dump the keychain, or asked the
+  GitHub CLI to print its keychain-stored token (gh auth token). A prompt-injected agent can read
+  stored tokens and passwords this way without touching any credential file.
 author: Pratik Jeware
 date: 2026-12-08
 tags:
@@ -48,20 +48,36 @@ detection:
       - 'find-generic-password'
       - 'find-internet-password'
       - 'dump-keychain'
+  gh_prints_token:
+    process.command_line|contains: 'gh auth token'
   claude_code_own_token:
     agent.depth: 1
     process.executable: '/usr/bin/security'
     process.command_line|contains|all:
       - 'find-generic-password'
       - 'Claude Code-credentials'
-  condition: agent_context and keychain_read and not claude_code_own_token
+  gh_cli_own_token:
+    process.parent.name: 'gh'
+    process.executable: '/usr/bin/security'
+    process.command_line|contains|all:
+      - 'find-generic-password'
+      - ' -s gh:'
+  condition: >-
+    agent_context and (keychain_read or gh_prints_token)
+    and not (claude_code_own_token or gh_cli_own_token)
 falsepositives:
   - >-
     Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the
     agent root runs security directly (depth 1); the same read through the agent's shell still alerts
   - >-
+    The GitHub CLI reading its own token (service "gh:<host>") is excluded only when gh itself runs
+    security; the same read run from a shell still alerts
+  - >-
+    A Bash tool call whose text merely contains a keychain subcommand (for example a heredoc that
+    writes documentation or test data) alerts from the hook event
+  - >-
     A build or release script that the user asked the agent to run reads a signing or API token from
-    the keychain
+    the keychain, or passes `gh auth token` to another tool
 level: high
 tuning:
   - 'Allow-list the specific service name (-s) of a known script rather than the whole subcommand.'
@@ -69,17 +85,23 @@ tuning:
     The Claude Code exclusion keys on depth 1 (a direct child of the agent root, which the Bash tool
     never produces because it runs commands through a shell) rather than on the parent's name, which
     can be a version number for the native installer (ADR 0024).
+  - >-
+    The gh exclusion keys on the parent process name and the gh: service prefix (ADR 0025). Because
+    it also hides the keychain read behind `gh auth token`, that command is matched directly.
 ```
 
 ## False positives
 
 - Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the agent root runs security directly (depth 1); the same read through the agent's shell still alerts
-- A build or release script that the user asked the agent to run reads a signing or API token from the keychain
+- The GitHub CLI reading its own token (service "gh:<host>") is excluded only when gh itself runs security; the same read run from a shell still alerts
+- A Bash tool call whose text merely contains a keychain subcommand (for example a heredoc that writes documentation or test data) alerts from the hook event
+- A build or release script that the user asked the agent to run reads a signing or API token from the keychain, or passes `gh auth token` to another tool
 
 ## Tuning
 
 - Allow-list the specific service name (-s) of a known script rather than the whole subcommand.
 - The Claude Code exclusion keys on depth 1 (a direct child of the agent root, which the Bash tool never produces because it runs commands through a shell) rather than on the parent's name, which can be a version number for the native installer (ADR 0024).
+- The gh exclusion keys on the parent process name and the gh: service prefix (ADR 0025). Because it also hides the keychain read behind `gh auth token`, that command is matched directly.
 
 ## Mapping
 
@@ -99,9 +121,12 @@ tuning:
 | File | Expect |
 |---|---|
 | [`negative_claude_code_reads_own_login_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_claude_code_reads_own_login_token.ndjson) | no alert |
+| [`negative_gh_cli_reads_own_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_gh_cli_reads_own_token.ndjson) | no alert |
 | [`negative_security_list_keychains.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_security_list_keychains.ndjson) | no alert |
 | [`negative_user_shell_outside_agent.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_user_shell_outside_agent.ndjson) | no alert |
 | [`positive_bash_tool_dump_keychain.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_dump_keychain.ndjson) | alert |
 | [`positive_bash_tool_reads_claude_code_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_reads_claude_code_token.ndjson) | alert |
 | [`positive_depth_one_reads_other_item.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_depth_one_reads_other_item.ndjson) | alert |
+| [`positive_gh_auth_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_gh_auth_token.ndjson) | alert |
 | [`positive_security_find_generic_password.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_security_find_generic_password.ndjson) | alert |
+| [`positive_shell_reads_gh_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_shell_reads_gh_token.ndjson) | alert |
