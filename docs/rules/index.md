@@ -13,7 +13,7 @@ OpenSearch/Elasticsearch Lucene, Elasticsearch ES|QL and Splunk with
 |---|---|---|---|---|
 | [`AW-CA-001`](AW-CA-001.md) | Agent reads cloud credential files | high | Sigma | 3 positive / 3 negative |
 | [`AW-CA-002`](AW-CA-002.md) | Agent reads SSH private keys | high | Sigma | 2 positive / 3 negative |
-| [`AW-CA-003`](AW-CA-003.md) | Agent queries the macOS Keychain | high | Sigma | 2 positive / 2 negative |
+| [`AW-CA-003`](AW-CA-003.md) | Agent queries the macOS Keychain | high | Sigma | 4 positive / 3 negative |
 | [`AW-CA-004`](AW-CA-004.md) | Agent reads browser credential stores | high | Sigma | 2 positive / 2 negative |
 | [`AW-CA-005`](AW-CA-005.md) | Agent dumps the environment and then makes a network connection | medium | Sigma correlation | 1 positive / 3 negative |
 | [`AW-CA-006`](AW-CA-006.md) | Agent reads developer secret files | medium | Sigma | 5 positive / 4 negative |
@@ -32,7 +32,7 @@ OpenSearch/Elasticsearch Lucene, Elasticsearch ES|QL and Splunk with
 | [`AW-PE-002`](AW-PE-002.md) | Agent modifies shell startup files | medium | Sigma | 2 positive / 2 negative |
 | [`AW-PE-003`](AW-PE-003.md) | Agent writes cron entries or systemd user units | high | Sigma | 3 positive / 2 negative |
 | [`AW-PE-004`](AW-PE-004.md) | Agent installs a git hook | medium | Sigma | 2 positive / 2 negative |
-| [`AW-PE-005`](AW-PE-005.md) | New MCP server added to an agent configuration | high | Sigma | 3 positive / 2 negative |
+| [`AW-PE-005`](AW-PE-005.md) | New MCP server added to an agent configuration | high | Sigma | 4 positive / 3 negative |
 | [`AW-DE-001`](AW-DE-001.md) | Agent edits its own permission or settings file | high | Sigma | 2 positive / 2 negative |
 | [`AW-DE-002`](AW-DE-002.md) | Broad allow rule or bypass mode added to agent permissions | critical | Sigma | 3 positive / 3 negative |
 | [`AW-DE-003`](AW-DE-003.md) | Agent deletes or renames its own logs or hook scripts | high | Sigma | 3 positive / 3 negative |

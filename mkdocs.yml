@@ -128,6 +128,7 @@ nav:
       - 0021 Attack lab sandbox and strace sensor: decisions/0021-attack-lab-sandbox-and-strace-sensor.md
       - 0022 Fast hook entry point: decisions/0022-fast-hook-entry-point.md
       - 0023 Benign baseline and false-positive budget: decisions/0023-benign-baseline-and-false-positive-budget.md
+      - 0024 Claude Code's own keychain read and config saves: decisions/0024-claude-code-own-token-and-config-saves.md
   - Milestones:
       - M0 Setup and research: milestones/M0.md
       - M1 Telemetry collection: milestones/M1.md

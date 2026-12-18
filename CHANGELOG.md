@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows
   sessions (`lab/benign/content/`, `lab/benign/mcp/`); the sandbox image
   adds Node.js, npm and `python3.12-venv`.
 - ADR 0023, the benign baseline guide (`docs/benign.md`) and the M6 report.
+- ADR 0024 on Claude Code's own keychain read and config saves.
 
 - M5 attack lab: `agentwatch scenario list` and `agentwatch scenario run`
   (`make scenarios`, `make scenarios-check`) run ten attack scenarios
@@ -66,6 +67,13 @@ All notable changes to this project are documented here. The format follows
   send data or pipe a download into a shell. False positives on the benign
   sessions fell from 22 to 3 (high or critical: 5 to 1), with all 42
   expected attack detections kept.
+- AW-CA-003 no longer fires when Claude Code reads its own login token
+  (`security find-generic-password ... 'Claude Code-credentials'` run
+  directly by the agent root, depth 1); the same read through the agent's
+  shell still alerts. AW-PE-005 no longer fires when Claude Code saves
+  `~/.claude.json` by renaming a temporary file over it: its agent-root
+  exclusion covered in-place writes only. Both were the only alerts in the
+  first recorded hour on macOS (ADR 0024).
 
 - Process start times from psutil on Linux are now precise (psutil derives
   them from a whole-second boot time, up to a second early), and the lineage

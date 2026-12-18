@@ -27,11 +27,24 @@ detection:
       - 'find-generic-password'
       - 'find-internet-password'
       - 'dump-keychain'
-  condition: agent_context and keychain_read
+  claude_code_own_token:
+    agent.depth: 1
+    process.executable: '/usr/bin/security'
+    process.command_line|contains|all:
+      - 'find-generic-password'
+      - 'Claude Code-credentials'
+  condition: agent_context and keychain_read and not claude_code_own_token
 falsepositives:
+  - >-
+    Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the
+    agent root runs security directly (depth 1); the same read through the agent's shell still alerts
   - >-
     A build or release script that the user asked the agent to run reads a signing or API token from
     the keychain
 level: high
 tuning:
   - 'Allow-list the specific service name (-s) of a known script rather than the whole subcommand.'
+  - >-
+    The Claude Code exclusion keys on depth 1 (a direct child of the agent root, which the Bash tool
+    never produces because it runs commands through a shell) rather than on the parent's name, which
+    can be a version number for the native installer (ADR 0024).
