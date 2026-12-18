@@ -1,4 +1,4 @@
-# 0025. Coverage layer and tables as a CLI command, published with the docs
+# 0026. Coverage layer and tables as a CLI command, published with the docs
 
 - **Status:** accepted
 - **Date:** 2026-12-18

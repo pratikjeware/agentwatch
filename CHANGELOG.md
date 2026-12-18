@@ -24,7 +24,7 @@ All notable changes to this project are documented here. The format follows
   [coverage page](docs/coverage/index.md) with ATT&CK, ATLAS and OWASP tables
   naming the rules per identifier and the scenarios they fired in. 37 ATT&CK
   and 24 ATLAS techniques are covered by implemented rules. CI and
-  pre-commit run it with `--check`. ADR 0025 records why this is a CLI
+  pre-commit run it with `--check`. ADR 0026 records why this is a CLI
   command rather than `scripts/coverage.py` and why the files live under
   `docs/`.
 

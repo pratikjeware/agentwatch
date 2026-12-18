@@ -15,7 +15,7 @@ summary (``lab/scenarios/coverage.json``):
   OWASP), the page README milestone M7 calls the ATLAS coverage table.
 
 Both are pure functions of committed files, so CI regenerates them with
-``--check`` and fails on drift (ADR 0025, which also explains why this is a
+``--check`` and fails on drift (ADR 0026, which also explains why this is a
 CLI command and not ``scripts/coverage.py``).
 """
 

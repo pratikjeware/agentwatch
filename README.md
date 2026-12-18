@@ -317,7 +317,7 @@ agentwatch/
 │   ├── index.md
 │   ├── threat-model.md
 │   ├── schema.md                # event fields and source mapping
-│   ├── coverage/                # M7: Navigator layers + coverage tables (`agentwatch rules coverage`, ADR 0025)
+│   ├── coverage/                # M7: Navigator layers + coverage tables (`agentwatch rules coverage`, ADR 0026)
 │   └── rules/                   # auto-generated per-rule pages
 ├── schema/
 │   └── agentwatch_event.schema.json   # generated from collector/agentwatch/schema.py
@@ -684,7 +684,7 @@ The implemented rule is [`rules/credential_access/aw_ca_001_agent_reads_cloud_cr
 
 ### M7 — Coverage, Docs & Publication (Week 10)
 **Tasks**
-- [x] ATT&CK Navigator layer JSON + ATLAS coverage markdown table: `agentwatch rules coverage` writes [docs/coverage/](docs/coverage/index.md) (ATT&CK and ATLAS Navigator layers, ATT&CK, ATLAS and OWASP tables), replacing the planned `scripts/coverage.py` ([ADR 0025](docs/decisions/0025-coverage-layer-and-tables.md)).
+- [x] ATT&CK Navigator layer JSON + ATLAS coverage markdown table: `agentwatch rules coverage` writes [docs/coverage/](docs/coverage/index.md) (ATT&CK and ATLAS Navigator layers, ATT&CK, ATLAS and OWASP tables), replacing the planned `scripts/coverage.py` ([ADR 0026](docs/decisions/0026-coverage-layer-and-tables.md)).
 - [ ] MkDocs site with per-rule pages auto-generated from YAML (`agentwatch rules docs` since M4, ADR 0018), deployed via GitHub Pages.
 - [ ] README: architecture diagram, quickstart (`make lab-up`, `make test`), rule table, demo GIF.
 - [ ] Blog post: "Detecting hijacked AI coding agents with Sigma" + submit CFP (BSides Pune/Bangalore, Nullcon, c0c0n, DEF CON AI Village / Blue Team Village).

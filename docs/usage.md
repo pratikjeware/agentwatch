@@ -317,7 +317,7 @@ logs in `tests/logs/<rule name>/`, and every command takes `--rules DIR`
 | `rules scan FILE...` | Every detection over event files; one JSON alert per line |
 | `rules monitors` | Generate the OpenSearch Alerting monitors in `lab/monitors/` ([ADR 0019](decisions/0019-correlations-monitors-and-rule-scope.md)) |
 | `rules docs` | Generate `docs/rules/` and the rule pages in the `mkdocs.yml` navigation |
-| `rules coverage` | Generate the ATT&CK and ATLAS Navigator layers and the ATT&CK, ATLAS and OWASP [coverage page](coverage/index.md) ([ADR 0025](decisions/0025-coverage-layer-and-tables.md)) |
+| `rules coverage` | Generate the ATT&CK and ATLAS Navigator layers and the ATT&CK, ATLAS and OWASP [coverage page](coverage/index.md) ([ADR 0026](decisions/0026-coverage-layer-and-tables.md)) |
 
 ### `agentwatch rules validate`
 
