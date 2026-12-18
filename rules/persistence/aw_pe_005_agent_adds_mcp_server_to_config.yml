@@ -41,9 +41,13 @@ detection:
   agent_root:
     agent.depth: 0
   own_state_file:
-    file.path|endswith: '/.claude.json'
+    file.path|endswith:
+      - '/.claude.json'
+      - '/Library/Application Support/Claude/claude_desktop_config.json'
   own_state_file_moved_in:
-    file.target_path|endswith: '/.claude.json'
+    file.target_path|endswith:
+      - '/.claude.json'
+      - '/Library/Application Support/Claude/claude_desktop_config.json'
   condition: >-
     agent_context and (mcp_config or mcp_config_moved_in)
     and not (agent_root and (own_state_file or own_state_file_moved_in))
@@ -53,5 +57,6 @@ level: high
 tuning:
   - >-
     The agent-root exclusion covers both in-place writes and the atomic save (rename of
-    ~/.claude.json.tmp.<pid>.<hash>) seen on macOS in M6 recordings (ADR 0024).
+    ~/.claude.json.tmp.<pid>.<hash>) seen on macOS in M6 recordings (ADR 0024), and the Claude
+    desktop app saving its own claude_desktop_config.json the same way (ADR 0026).
   - 'Diff the mcpServers object before and after; a new server entry is the signal, other edits are noise.'

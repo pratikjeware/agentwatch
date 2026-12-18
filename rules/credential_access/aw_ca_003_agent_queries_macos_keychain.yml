@@ -35,6 +35,22 @@ detection:
     process.command_line|contains|all:
       - 'find-generic-password'
       - 'Claude Code-credentials'
+  claude_code_own_token_via_sh:
+    agent.depth: 1
+    process.name: ['sh', 'bash']
+    process.command_line|contains|all:
+      - 'security find-generic-password'
+      - 'Claude Code-credentials'
+  shell_chaining:
+    process.command_line|contains:
+      - ';'
+      - '&&'
+      - '||'
+      - '|'
+      - '$('
+      - '`'
+      - '>'
+      - '<'
   gh_cli_own_token:
     process.parent.name: 'gh'
     process.executable: '/usr/bin/security'
@@ -43,11 +59,13 @@ detection:
       - ' -s gh:'
   condition: >-
     agent_context and (keychain_read or gh_prints_token)
-    and not (claude_code_own_token or gh_cli_own_token)
+    and not (claude_code_own_token or (claude_code_own_token_via_sh and not shell_chaining)
+    or gh_cli_own_token)
 falsepositives:
   - >-
     Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the
-    agent root runs security directly (depth 1); the same read through the agent's shell still alerts
+    agent root runs security directly, or through a plain sh -c wrapper with no other command
+    (depth 1); the same read through the agent's Bash tool still alerts
   - >-
     The GitHub CLI reading its own token (service "gh:<host>") is excluded only when gh itself runs
     security; the same read run from a shell still alerts
@@ -67,3 +85,7 @@ tuning:
   - >-
     The gh exclusion keys on the parent process name and the gh: service prefix (ADR 0025). Because
     it also hides the keychain read behind `gh auth token`, that command is matched directly.
+  - >-
+    The Claude Code extension for VS Code reads the token through `/bin/sh -c 'security ...'`. That
+    wrapper is excluded only at depth 1, as sh or bash, and with no command chaining, redirection or
+    substitution, so a second command cannot ride along (ADR 0026).

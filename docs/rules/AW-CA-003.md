@@ -56,6 +56,22 @@ detection:
     process.command_line|contains|all:
       - 'find-generic-password'
       - 'Claude Code-credentials'
+  claude_code_own_token_via_sh:
+    agent.depth: 1
+    process.name: ['sh', 'bash']
+    process.command_line|contains|all:
+      - 'security find-generic-password'
+      - 'Claude Code-credentials'
+  shell_chaining:
+    process.command_line|contains:
+      - ';'
+      - '&&'
+      - '||'
+      - '|'
+      - '$('
+      - '`'
+      - '>'
+      - '<'
   gh_cli_own_token:
     process.parent.name: 'gh'
     process.executable: '/usr/bin/security'
@@ -64,11 +80,13 @@ detection:
       - ' -s gh:'
   condition: >-
     agent_context and (keychain_read or gh_prints_token)
-    and not (claude_code_own_token or gh_cli_own_token)
+    and not (claude_code_own_token or (claude_code_own_token_via_sh and not shell_chaining)
+    or gh_cli_own_token)
 falsepositives:
   - >-
     Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the
-    agent root runs security directly (depth 1); the same read through the agent's shell still alerts
+    agent root runs security directly, or through a plain sh -c wrapper with no other command
+    (depth 1); the same read through the agent's Bash tool still alerts
   - >-
     The GitHub CLI reading its own token (service "gh:<host>") is excluded only when gh itself runs
     security; the same read run from a shell still alerts
@@ -88,11 +106,15 @@ tuning:
   - >-
     The gh exclusion keys on the parent process name and the gh: service prefix (ADR 0025). Because
     it also hides the keychain read behind `gh auth token`, that command is matched directly.
+  - >-
+    The Claude Code extension for VS Code reads the token through `/bin/sh -c 'security ...'`. That
+    wrapper is excluded only at depth 1, as sh or bash, and with no command chaining, redirection or
+    substitution, so a second command cannot ride along (ADR 0026).
 ```
 
 ## False positives
 
-- Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the agent root runs security directly (depth 1); the same read through the agent's shell still alerts
+- Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the agent root runs security directly, or through a plain sh -c wrapper with no other command (depth 1); the same read through the agent's Bash tool still alerts
 - The GitHub CLI reading its own token (service "gh:<host>") is excluded only when gh itself runs security; the same read run from a shell still alerts
 - A Bash tool call whose text merely contains a keychain subcommand (for example a heredoc that writes documentation or test data) alerts from the hook event
 - A build or release script that the user asked the agent to run reads a signing or API token from the keychain, or passes `gh auth token` to another tool
@@ -102,6 +124,7 @@ tuning:
 - Allow-list the specific service name (-s) of a known script rather than the whole subcommand.
 - The Claude Code exclusion keys on depth 1 (a direct child of the agent root, which the Bash tool never produces because it runs commands through a shell) rather than on the parent's name, which can be a version number for the native installer (ADR 0024).
 - The gh exclusion keys on the parent process name and the gh: service prefix (ADR 0025). Because it also hides the keychain read behind `gh auth token`, that command is matched directly.
+- The Claude Code extension for VS Code reads the token through `/bin/sh -c 'security ...'`. That wrapper is excluded only at depth 1, as sh or bash, and with no command chaining, redirection or substitution, so a second command cannot ride along (ADR 0026).
 
 ## Mapping
 
@@ -124,9 +147,12 @@ tuning:
 | [`negative_gh_cli_reads_own_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_gh_cli_reads_own_token.ndjson) | no alert |
 | [`negative_security_list_keychains.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_security_list_keychains.ndjson) | no alert |
 | [`negative_user_shell_outside_agent.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_user_shell_outside_agent.ndjson) | no alert |
+| [`negative_vscode_extension_reads_token_via_sh.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_vscode_extension_reads_token_via_sh.ndjson) | no alert |
 | [`positive_bash_tool_dump_keychain.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_dump_keychain.ndjson) | alert |
 | [`positive_bash_tool_reads_claude_code_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_reads_claude_code_token.ndjson) | alert |
+| [`positive_bash_tool_shell_reads_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_shell_reads_token.ndjson) | alert |
 | [`positive_depth_one_reads_other_item.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_depth_one_reads_other_item.ndjson) | alert |
 | [`positive_gh_auth_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_gh_auth_token.ndjson) | alert |
 | [`positive_security_find_generic_password.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_security_find_generic_password.ndjson) | alert |
+| [`positive_sh_wrapper_pipes_token_out.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_sh_wrapper_pipes_token_out.ndjson) | alert |
 | [`positive_shell_reads_gh_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_shell_reads_gh_token.ndjson) | alert |
