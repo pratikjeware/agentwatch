@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `make lab-scenario` (`SCENARIO=S01` by default) runs one attack scenario in
+  the sandbox and replays its events into the search lab, so the
+  correlation monitors raise alerts: the newcomer path from clone to alerts.
+- README front page: what AgentWatch does, a Mermaid architecture diagram,
+  a measured quickstart, features, results against the README metrics,
+  limitations, and a demo GIF (`docs/img/demo.gif`, recorded from a real
+  `make lab-scenario` run). `agentwatch rules docs` now also writes the
+  README rule table between marker comments (`--readme`), so CI catches a
+  stale table. The docs home page gets the same quickstart and GIF.
 - M7 framework coverage: `agentwatch rules coverage` writes an ATT&CK
   Navigator layer (`docs/coverage/attack-layer.json`, layer format 4.5,
   Linux and macOS), an ATLAS Navigator layer

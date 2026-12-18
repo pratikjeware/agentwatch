@@ -44,7 +44,15 @@ from agentwatch.detection.coverage import (
     render_layer,
     render_page,
 )
-from agentwatch.detection.docs import DocsError, DocsInput, render_pages, rule_status, update_nav
+from agentwatch.detection.docs import (
+    DocsError,
+    DocsInput,
+    readme_table,
+    render_pages,
+    rule_status,
+    update_nav,
+    update_readme,
+)
 from agentwatch.detection.engine import EngineError, compile_rules, evaluate
 from agentwatch.detection.monitors import MonitorError, build_monitors, render_monitor
 from agentwatch.detection.noise import (
@@ -87,6 +95,7 @@ DEFAULT_SCHEMA = Path("schema/agentwatch_event.schema.json")
 DEFAULT_MONITORS = Path("lab/monitors")
 DEFAULT_DOCS = Path("docs/rules")
 DEFAULT_MKDOCS = Path("mkdocs.yml")
+DEFAULT_README = Path("README.md")
 DEFAULT_LAB_DIR = Path("lab")
 DEFAULT_COVERAGE = Path("docs/coverage")
 DEFAULT_SCENARIO_SUMMARY = Path("lab/scenarios/coverage.json")
@@ -368,11 +377,15 @@ def rules_docs(  # noqa: PLR0913 -- one parameter per documented CLI option
     mkdocs: Annotated[
         Path, typer.Option("--mkdocs", help="MkDocs configuration to update.", dir_okay=False)
     ] = DEFAULT_MKDOCS,
+    readme: Annotated[
+        Path, typer.Option("--readme", help="README whose rule table to update.", dir_okay=False)
+    ] = DEFAULT_README,
     check: CheckOption = False,
 ) -> None:
     """Generate docs/rules/: one reference page per backlog entry and an index.
 
-    Also updates the rule pages in the mkdocs.yml navigation.
+    Also updates the rule pages in the mkdocs.yml navigation and the rule
+    table in README.md.
 
     Example:
         agentwatch rules docs --check
@@ -381,11 +394,14 @@ def rules_docs(  # noqa: PLR0913 -- one parameter per documented CLI option
         catalog = Catalog.from_directory(mappings)
         entries = load_backlog(backlog, catalog)
         cases, _ = discover(logs)
-        pages = render_pages(DocsInput(entries, load_ruleset(rules), catalog, cases))
+        data = DocsInput(entries, load_ruleset(rules), catalog, cases)
+        pages = render_pages(data)
         nav = update_nav(read_text_bounded(mkdocs), list(pages))
+        readme_text = update_readme(read_text_bounded(readme), readme_table(data))
     for name, content in pages.items():
         write_or_check(out / name, content, check=check, regenerate="agentwatch rules docs")
     write_or_check(mkdocs, nav, check=check, regenerate="agentwatch rules docs")
+    write_or_check(readme, readme_text, check=check, regenerate="agentwatch rules docs")
 
 
 @rules_app.command("coverage")

@@ -10,6 +10,20 @@ telemetry to agent process trees and detects credential theft, exfiltration,
 persistence and guardrail tampering with tested Sigma rules mapped to MITRE
 ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
 
+![A hijacked agent in the attack lab: scenario S01 runs, its telemetry lands in OpenSearch and the correlation monitors raise alerts](img/demo.gif)
+
+**Try it** (Docker, uv and make; about ten minutes from a clean clone):
+
+```bash
+git clone https://github.com/pratikjeware/agentwatch.git && cd agentwatch
+uv sync
+make lab-up          # the search lab
+make lab-scenario    # attack scenario S01 in the sandbox, loaded into the lab
+```
+
+Then open **Alerting > Alerts** at <http://localhost:5601>
+([search lab](lab.md#put-events-in) has the details).
+
 ## Project status
 
 | Milestone | Scope | Status |
@@ -20,8 +34,8 @@ ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
 | M3 | SIEM lab and pipeline | Done ([report](milestones/M3.md)) |
 | M4 | Detection rules v1 and test harness | Done ([report](milestones/M4.md)) |
 | M5 | Attack lab and scenarios | Done ([report](milestones/M5.md)) |
-| M6 | False-positive tuning | Planned |
-| M7 | Coverage, docs and publication | Planned |
+| M6 | False-positive tuning and benign baseline | Scripted baseline done; recorded sessions open ([report](milestones/M6.md)) |
+| M7 | Coverage, docs and publication | In progress: [framework coverage](coverage/index.md) |
 
 ## Where to start
 
@@ -37,6 +51,8 @@ ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10 lists.
   tuning notes.
 - [Attack lab](attack-lab.md): ten attack scenarios run in a sandbox, and the
   [coverage report](scenarios/coverage.md) of which detections fire.
+- [Framework coverage](coverage/index.md): ATT&CK and ATLAS Navigator layers
+  and the techniques each rule covers.
 - [Event schema](schema.md): the common event format every source is
   normalised into.
 - [Development](development.md) for the quality gates and how to add a rule.

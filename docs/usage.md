@@ -230,6 +230,7 @@ command takes `--lab-dir DIR` (default `lab`). Settings come from `lab/.env`
 |---|---|
 | `make lab-up` | `lab init`, `docker compose up --wait` (OpenSearch, Dashboards), `lab setup`, then Vector |
 | `make lab-demo` | `collect` on the two sensor examples, then `lab replay --rebase-time` on all four example sessions |
+| `make lab-scenario` | `scenario run $SCENARIO` (default `S01`), then `lab replay --rebase-time` on its strace, hook and mcp-tap events |
 | `make lab-status` | `lab status` |
 | `make lab-logs` / `lab-down` / `lab-reset` | Follow logs / stop keeping data / stop and delete data, certificates and users |
 
@@ -396,8 +397,10 @@ INFO agentwatch.rules: 1 session(s), 8.00 h of events
 `monitors` writes one bucket-level monitor per correlation rule to
 `--out DIR` (default `lab/monitors`) and removes monitors for rules that no
 longer exist; `agentwatch lab setup` installs them. `docs` writes
-`--out DIR` (default `docs/rules`) and updates `--mkdocs FILE` (default
-`mkdocs.yml`) between its `BEGIN`/`END generated rule pages` markers. With
+`--out DIR` (default `docs/rules`), updates `--mkdocs FILE` (default
+`mkdocs.yml`) between its `BEGIN`/`END generated rule pages` markers, and
+updates the rule table in `--readme FILE` (default `README.md`) between its
+`BEGIN`/`END generated rule table` markers. With
 `--check`, both exit 1 instead of writing if a file is stale (CI uses this).
 
 ### `agentwatch rules coverage`
