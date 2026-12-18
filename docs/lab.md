@@ -83,6 +83,29 @@ cluster: green
 agentwatch-events-2026.12.08: 30 documents
 ```
 
+**From an attack scenario.** `make lab-scenario` runs scenario S01 in the
+attack lab's sandbox ([attack lab](attack-lab.md); the first run builds the
+sandbox image) and replays its sensor, hook and mcp-tap events, shifted to
+now. `SCENARIO=S04` picks another one. Within about a minute the
+correlation monitors raise alerts under **Alerting > Alerts**; the
+scenario's `result.json` lists every rule that fired, single-event rules
+included:
+
+```console
+$ make lab-scenario
+uv run agentwatch scenario run "S01"
+INFO agentwatch.attack.runner: S01: 4/4 expected detections, 3778 events
+4/4 expected detections fired (100.0%)
+...
+replayed 3778 events into 1 index(es): 3778 indexed, 0 rejected
+Correlation alerts appear in Dashboards > Alerting > Alerts within about a minute.
+Expected and detected rules: lab/.state/scenarios/S01/result.json
+```
+
+Only correlations run as monitors in the lab
+([ADR 0019](decisions/0019-correlations-monitors-and-rule-scope.md));
+`uv run agentwatch rules scan FILE...` prints the single-event alerts.
+
 **Any event file.** `uv run agentwatch lab replay FILE...` validates every
 line against the event schema first and sends nothing if one is invalid
 ([usage](usage.md#agentwatch-lab-replay)).

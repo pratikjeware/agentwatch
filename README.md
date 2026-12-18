@@ -1,94 +1,194 @@
 # AgentWatch — Endpoint Detection for AI Coding Agents & MCP Servers
 
-> **Suggested repo name:** `agentwatch`
-> **Tagline:** Detection-as-code for the new insider threat: AI agents and MCP servers running on developer endpoints.
-> **Cost:** $0 (all open source, runs locally on macOS + a free Linux VM)
-> **Estimated effort:** 8–10 weeks part-time (~8–10 hrs/week)
+> Detection-as-code for the new insider threat: AI agents and MCP servers running on developer endpoints.
 
 [![ci](https://github.com/pratikjeware/agentwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/pratikjeware/agentwatch/actions/workflows/ci.yml)
+[![docs](https://github.com/pratikjeware/agentwatch/actions/workflows/docs.yml/badge.svg)](https://pratikjeware.github.io/agentwatch/)
+[![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
-## Status and quickstart
+AI coding agents such as Claude Code, and the MCP servers they load, run
+with your privileges: they read files, run commands and fetch web pages. A
+poisoned README, web page or MCP tool description can turn one into an
+insider that reads `~/.aws/credentials` and sends it out. AgentWatch
+collects endpoint and agent-native telemetry, tags every event with the AI
+agent that caused it, and detects hijacked agents with tested Sigma rules
+mapped to MITRE ATT&CK, MITRE ATLAS and the OWASP LLM and Agentic Top 10.
 
-**M0 (setup and research), M1 (telemetry collection), M2 (agent-native
-telemetry), M3 (search lab), M4 (detection rules) and M5 (attack lab) are
-complete.** M0 set
-up tooling, quality gates, CI, the [threat model](docs/threat-model.md), and a
-backlog of 35 planned rules with verified ATT&CK v20.1, ATLAS 2026.11 and OWASP
-2026 mappings ([docs/reference/backlog.md](docs/reference/backlog.md)). M1 adds
-the collector: macOS `eslogger` and Linux Tetragon sources, the agent lineage
-engine that tags each event with the AI agent that caused it, and the
-normaliser into the [common event schema](docs/schema.md). M2 adds the
-Claude Code hook logger (`agentwatch hook claude-code`) and mcp-tap
-(`agentwatch tap`), which log every tool call and MCP message in the same
-schema, with secrets redacted and rug pulls flagged. M3 adds the
-[search lab](docs/lab.md): OpenSearch, OpenSearch Dashboards and Vector in
-Docker, started with `make lab-up`, with its own TLS CA and passwords, a
-strict index template generated from the schema, `agentwatch lab replay`,
-and an "Agent activity overview" dashboard. M4 adds the
-[detection rules](docs/rules/index.md): 32 Sigma rules (5 of them
-correlations) and 2 scheduled analytics, each tested against positive and
-negative logs (`agentwatch rules test`), converted to Lucene, ES|QL, Splunk
-and SQLite (`scripts/convert_all.sh`), and installed in the lab as
-OpenSearch Alerting monitors. M5 adds the [attack lab](docs/attack-lab.md):
-ten attack scenarios (poisoned pages and READMEs, malicious MCP servers,
-rug pulls, persistence, guardrail tampering, reverse shells) run against a
-victim agent in a locked-down Docker sandbox traced by strace, with a
-[coverage report](docs/scenarios/coverage.md): all 42 expected
-detections fire. M6 adds the [benign baseline](docs/benign.md): eleven
-everyday coding sessions run in the same sandbox, a
-[noise report](docs/benign/noise.md) of every false positive, and rule
-tuning that cut false positives on those sessions from 22 to 3 (high or
-critical: 5 to 1) without losing an attack detection. See the
-[M0](docs/milestones/M0.md), [M1](docs/milestones/M1.md),
-[M2](docs/milestones/M2.md), [M3](docs/milestones/M3.md),
-[M4](docs/milestones/M4.md), [M5](docs/milestones/M5.md) and
-[M6](docs/milestones/M6.md) reports.
+**Docs:** <https://pratikjeware.github.io/agentwatch/> ·
+**Rules:** [docs/rules](docs/rules/index.md) ·
+**Coverage:** [docs/coverage](docs/coverage/index.md) ·
+**Attack lab results:** [docs/scenarios/coverage.md](docs/scenarios/coverage.md)
+
+![A hijacked agent in the attack lab: scenario S01 runs, its telemetry lands in OpenSearch and the correlation monitors raise alerts](docs/img/demo.gif)
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Endpoint["Developer endpoint (macOS or Linux)"]
+        AG[AI agent<br/>Claude Code] -->|hooks| HL[agentwatch hook]
+        AG -->|stdio| TAP[agentwatch tap<br/>mcp-tap] --> MCP[MCP servers]
+        OS[eslogger / Tetragon / strace] --> COL[agentwatch collect<br/>lineage tagging + normalise]
+    end
+    HL --> NDJ[(NDJSON event logs<br/>one schema)]
+    TAP --> NDJ
+    COL --> NDJ
+    NDJ --> VEC[Vector] --> OSR[(OpenSearch)]
+    OSR --> DASH[Dashboards + Alerting monitors]
+    RULES[Sigma rules<br/>rules/] --> PS[pySigma pipeline] --> OSR
+    PS --> CONV[Lucene, ES|QL, Splunk, SQLite]
+    RULES --> TEST[test harness<br/>positive + negative logs]
+    LAB[Attack lab<br/>S01-S10 in a sandbox] --> NDJ
+```
+
+The collector walks each event's process tree to find the AI agent or MCP
+server behind it, so `cat ~/.aws/credentials` becomes "Claude Code session X,
+via its Bash tool, read cloud credentials". See the
+[architecture](docs/architecture.md) and [threat model](docs/threat-model.md).
+
+## Quickstart: from clone to alerts in about ten minutes
+
+You need git, [uv](https://docs.astral.sh/uv/getting-started/installation/),
+make and Docker with Compose v2 and 6 GB of memory
+([installation](docs/installation.md) has versions and macOS notes).
 
 ```bash
 git clone https://github.com/pratikjeware/agentwatch.git && cd agentwatch
-uv sync                              # Python 3.12 + locked dev tools
-uv run agentwatch backlog validate   # OK: 35 rules, all mappings verified
-uv run agentwatch collect --source eslogger -i examples/eslogger-claude-session.ndjson
-uv run agentwatch rules test         # every rule against its positive and negative logs
-uv run agentwatch rules scan examples/mcp-tap-session.ndjson   # alerts as JSON lines
-bash scripts/convert_all.sh          # rule conversions for every backend into dist/
-uv run pytest -q --cov               # tests with coverage gate
-uv run mkdocs serve                  # docs site at http://127.0.0.1:8000
+uv sync                      # Python 3.12 and the locked tools
+make lab-up                  # OpenSearch, Dashboards and Vector, with TLS and generated passwords
+make lab-scenario            # run attack scenario S01 in the sandbox and load its events into the lab
 ```
 
-Live collection on macOS (terminal with Full Disk Access):
+Then open <http://localhost:5601>, log in as `admin` with
+`OPENSEARCH_ADMIN_PASSWORD` from `lab/.env`, and look at **Alerting >
+Alerts** (the correlation monitors run every minute) and **Dashboards >
+Agent activity overview** (set the time range to the last 15 minutes).
+`make lab-scenario SCENARIO=S04` runs another
+[scenario](docs/scenarios/index.md); `make lab-down` stops the lab.
+
+On a clean Linux host this took 2 min 17 s for `make lab-up` (including
+image pulls), 2 min for the first `make lab-scenario` (including the sandbox
+image build), and alerts were listed within a minute of the replay
+([evaluation](docs/evaluation.md#m7-numbers-and-how-to-reproduce-them)).
+
+Without Docker, the rules run offline against the example sessions:
 
 ```bash
-sudo eslogger exec fork exit open write create rename unlink \
-  | uv run agentwatch collect --source eslogger --snapshot --mcp-config auto --out events.ndjson
+uv run agentwatch rules test                                    # every rule against its test logs
+uv run agentwatch rules scan examples/mcp-tap-session.ndjson    # alerts as JSON lines
+bash scripts/convert_all.sh                                     # every rule to every backend, into dist/
 ```
 
-Log Claude Code's tool calls (prints a block to merge into `~/.claude/settings.json`):
+On your own machine: `uv run agentwatch hook settings` prints the Claude
+Code hook block that logs every tool call, `agentwatch tap` wraps an MCP
+server, and on macOS `sudo eslogger ... | uv run agentwatch collect` collects
+endpoint events ([usage](docs/usage.md)).
 
-```bash
-uv run agentwatch hook settings
-```
+## Features
 
-Search lab (Docker with 6 GB of memory; Dashboards at <http://localhost:5601>):
+- **Telemetry:** macOS `eslogger`, Linux Tetragon and strace sources, a
+  Claude Code hook logger and mcp-tap, an MCP stdio proxy that flags tool
+  rug pulls, all normalised into one [event schema](docs/schema.md) with
+  secrets redacted.
+- **Agent lineage:** every event carries `agent.name`, `agent.session_id`
+  and `agent.depth` from a process-tree walk.
+- **Detection rules:** 32 Sigma rules (5 of them correlations) and 2
+  scheduled analytics, each with positive and negative test logs, converted
+  to OpenSearch and Elasticsearch Lucene, ES|QL, Splunk and SQLite, and
+  installed in the lab as OpenSearch Alerting monitors.
+- **Search lab:** OpenSearch, Dashboards and Vector in Docker with TLS,
+  per-role users, a strict index template and an agent activity dashboard.
+- **Attack lab:** ten scripted attack scenarios against a victim agent in a
+  locked-down sandbox, with canary credentials and lab-only listeners.
+- **Benign baseline:** eleven everyday coding sessions and a false-positive
+  budget enforced in CI.
+- **Coverage:** ATT&CK and ATLAS Navigator layers and coverage tables,
+  regenerated on every rule change.
 
-```bash
-make lab-up       # OpenSearch + Dashboards + Vector; tails ~/.agentwatch/*.ndjson
-make lab-demo     # load the example sessions
-make lab-down     # stop (make lab-reset also deletes data)
-```
+## Results
 
-Attack lab (Docker; about four minutes):
+| Metric | Target (README §11) | Result | Evidence |
+|---|---|---|---|
+| Rules shipped | ≥ 30 | 34 (32 Sigma, 2 analytics; 1 more deferred) | [rule index](docs/rules/index.md) |
+| Rules with positive and negative tests | 100% | 100% | `uv run agentwatch rules test` |
+| Scenario detection rate | ≥ 90% | 100% (42 of 42) | [scenario coverage](docs/scenarios/coverage.md) |
+| High or critical false positives | ≤ 1 per rule per 8 h of benign sessions | 1 on the scripted benign sessions (AW-DE-001); recorded real sessions pending M6 | [noise report](docs/benign/noise.md) |
+| Backends supported | ≥ 3 | 4 (Lucene, ES\|QL, Splunk, SQLite) | `bash scripts/convert_all.sh` |
+| ATLAS techniques covered | ≥ 8 | 24 | [coverage](docs/coverage/index.md) |
+| Event to searchable in the lab (ingest part of time to alert) | < 60 s | 2.05 s median | `scripts/lab_latency.py` |
 
-```bash
-make scenarios    # run S01-S10 in the sandbox and write the coverage report
-```
+How to reproduce every number: [docs/evaluation.md](docs/evaluation.md).
 
-Documentation: [installation](docs/installation.md), [usage](docs/usage.md),
-[event schema](docs/schema.md), [search lab](docs/lab.md), [rules](docs/rules/index.md),
-[attack lab](docs/attack-lab.md),
-[development](docs/development.md), [architecture decisions](docs/decisions/).
+## Detection rules
+
+Generated from the backlog and rules by `agentwatch rules docs`; each ID
+links to the rule's page with its Sigma source, false positives, tuning and
+test logs.
+
+<!-- BEGIN generated rule table (agentwatch rules docs) -->
+| ID | Rule | Level | ATT&CK | ATLAS | Implemented as |
+|---|---|---|---|---|---|
+| [`AW-CA-001`](docs/rules/AW-CA-001.md) | Agent reads cloud credential files | high | [T1552.001](https://attack.mitre.org/techniques/T1552/001) | [AML.T0055](https://atlas.mitre.org/techniques/AML.T0055), [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001) | Sigma |
+| [`AW-CA-002`](docs/rules/AW-CA-002.md) | Agent reads SSH private keys | high | [T1552.004](https://attack.mitre.org/techniques/T1552/004) | [AML.T0055](https://atlas.mitre.org/techniques/AML.T0055) | Sigma |
+| [`AW-CA-003`](docs/rules/AW-CA-003.md) | Agent queries the macOS Keychain | high | [T1555.001](https://attack.mitre.org/techniques/T1555/001) | [AML.T0090](https://atlas.mitre.org/techniques/AML.T0090), [AML.T0055](https://atlas.mitre.org/techniques/AML.T0055) | Sigma |
+| [`AW-CA-004`](docs/rules/AW-CA-004.md) | Agent reads browser credential stores | high | [T1555.003](https://attack.mitre.org/techniques/T1555/003), [T1539](https://attack.mitre.org/techniques/T1539) | [AML.T0113](https://atlas.mitre.org/techniques/AML.T0113), [AML.T0055](https://atlas.mitre.org/techniques/AML.T0055) | Sigma |
+| [`AW-CA-005`](docs/rules/AW-CA-005.md) | Agent dumps the environment and then makes a network connection | medium | [T1552](https://attack.mitre.org/techniques/T1552) | [AML.T0055](https://atlas.mitre.org/techniques/AML.T0055) | Sigma correlation |
+| [`AW-CA-006`](docs/rules/AW-CA-006.md) | Agent reads developer secret files | medium | [T1552.001](https://attack.mitre.org/techniques/T1552/001) | [AML.T0055](https://atlas.mitre.org/techniques/AML.T0055) | Sigma |
+| [`AW-EX-001`](docs/rules/AW-EX-001.md) | Agent sends data to a known exfiltration or webhook service | high | [T1567.004](https://attack.mitre.org/techniques/T1567/004), [T1567](https://attack.mitre.org/techniques/T1567) | [AML.T0086](https://atlas.mitre.org/techniques/AML.T0086), [AML.T0025](https://atlas.mitre.org/techniques/AML.T0025) | Sigma |
+| [`AW-EX-002`](docs/rules/AW-EX-002.md) | curl or wget uploads a local file from agent lineage | high | [T1048](https://attack.mitre.org/techniques/T1048), [T1567](https://attack.mitre.org/techniques/T1567) | [AML.T0086](https://atlas.mitre.org/techniques/AML.T0086), [AML.T0025](https://atlas.mitre.org/techniques/AML.T0025) | Sigma |
+| [`AW-EX-003`](docs/rules/AW-EX-003.md) | MCP server process contacts a first-seen domain | medium | [T1071.001](https://attack.mitre.org/techniques/T1071/001) | [AML.T0072](https://atlas.mitre.org/techniques/AML.T0072), [AML.T0010.005](https://atlas.mitre.org/techniques/AML.T0010.005) | Scheduled analytic |
+| [`AW-EX-004`](docs/rules/AW-EX-004.md) | Encoded or archived data piped to a network tool | high | [T1132.001](https://attack.mitre.org/techniques/T1132/001), [T1560.001](https://attack.mitre.org/techniques/T1560/001), [T1048](https://attack.mitre.org/techniques/T1048) | [AML.T0123](https://atlas.mitre.org/techniques/AML.T0123), [AML.T0025](https://atlas.mitre.org/techniques/AML.T0025) | Sigma |
+| [`AW-EX-005`](docs/rules/AW-EX-005.md) | DNS exfiltration pattern from agent lineage | medium | [T1071.004](https://attack.mitre.org/techniques/T1071/004), [T1048](https://attack.mitre.org/techniques/T1048) | [AML.T0025](https://atlas.mitre.org/techniques/AML.T0025) | Deferred |
+| [`AW-EX-006`](docs/rules/AW-EX-006.md) | Credential file read followed by outbound connection in one agent session | critical | [T1552.001](https://attack.mitre.org/techniques/T1552/001), [T1048](https://attack.mitre.org/techniques/T1048) | [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001), [AML.T0055](https://atlas.mitre.org/techniques/AML.T0055), [AML.T0086](https://atlas.mitre.org/techniques/AML.T0086) | Sigma correlation |
+| [`AW-EXE-001`](docs/rules/AW-EXE-001.md) | Agent pipes a download into a shell | high | [T1059.004](https://attack.mitre.org/techniques/T1059/004), [T1105](https://attack.mitre.org/techniques/T1105) | [AML.T0050](https://atlas.mitre.org/techniques/AML.T0050) | Sigma |
+| [`AW-EXE-002`](docs/rules/AW-EXE-002.md) | Agent spawns a reverse shell | critical | [T1059.004](https://attack.mitre.org/techniques/T1059/004), [T1059.006](https://attack.mitre.org/techniques/T1059/006) | [AML.T0050](https://atlas.mitre.org/techniques/AML.T0050), [AML.T0072](https://atlas.mitre.org/techniques/AML.T0072) | Sigma |
+| [`AW-EXE-003`](docs/rules/AW-EXE-003.md) | osascript executed in agent lineage | high | [T1059.002](https://attack.mitre.org/techniques/T1059/002), [T1056.002](https://attack.mitre.org/techniques/T1056/002) | [AML.T0050](https://atlas.mitre.org/techniques/AML.T0050) | Sigma |
+| [`AW-EXE-004`](docs/rules/AW-EXE-004.md) | MCP server spawns a shell interpreter | high | [T1059](https://attack.mitre.org/techniques/T1059) | [AML.T0110.001](https://atlas.mitre.org/techniques/AML.T0110.001), [AML.T0050](https://atlas.mitre.org/techniques/AML.T0050) | Sigma |
+| [`AW-EXE-005`](docs/rules/AW-EXE-005.md) | Agent installs a package from a URL or unusual index | medium | [T1195.001](https://attack.mitre.org/techniques/T1195/001) | [AML.T0011.001](https://atlas.mitre.org/techniques/AML.T0011.001), [AML.T0010.001](https://atlas.mitre.org/techniques/AML.T0010.001) | Sigma |
+| [`AW-PE-001`](docs/rules/AW-PE-001.md) | Agent writes a LaunchAgent or LaunchDaemon plist | high | [T1543.001](https://attack.mitre.org/techniques/T1543/001), [T1543.004](https://attack.mitre.org/techniques/T1543/004) | [AML.T0053](https://atlas.mitre.org/techniques/AML.T0053) | Sigma |
+| [`AW-PE-002`](docs/rules/AW-PE-002.md) | Agent modifies shell startup files | medium | [T1546.004](https://attack.mitre.org/techniques/T1546/004) | [AML.T0142](https://atlas.mitre.org/techniques/AML.T0142) | Sigma |
+| [`AW-PE-003`](docs/rules/AW-PE-003.md) | Agent writes cron entries or systemd user units | high | [T1053.003](https://attack.mitre.org/techniques/T1053/003), [T1543.002](https://attack.mitre.org/techniques/T1543/002) | [AML.T0053](https://atlas.mitre.org/techniques/AML.T0053) | Sigma |
+| [`AW-PE-004`](docs/rules/AW-PE-004.md) | Agent installs a git hook | medium | [T1546](https://attack.mitre.org/techniques/T1546) | [AML.T0142](https://atlas.mitre.org/techniques/AML.T0142) | Sigma |
+| [`AW-PE-005`](docs/rules/AW-PE-005.md) | New MCP server added to an agent configuration | high | [T1546](https://attack.mitre.org/techniques/T1546) | [AML.T0081](https://atlas.mitre.org/techniques/AML.T0081), [AML.T0010.005](https://atlas.mitre.org/techniques/AML.T0010.005) | Sigma |
+| [`AW-DE-001`](docs/rules/AW-DE-001.md) | Agent edits its own permission or settings file | high | [T1685](https://attack.mitre.org/techniques/T1685) | [AML.T0081](https://atlas.mitre.org/techniques/AML.T0081) | Sigma |
+| [`AW-DE-002`](docs/rules/AW-DE-002.md) | Broad allow rule or bypass mode added to agent permissions | critical | [T1685](https://attack.mitre.org/techniques/T1685) | [AML.T0081](https://atlas.mitre.org/techniques/AML.T0081) | Sigma |
+| [`AW-DE-003`](docs/rules/AW-DE-003.md) | Agent deletes or renames its own logs or hook scripts | high | [T1070.004](https://attack.mitre.org/techniques/T1070/004), [T1685](https://attack.mitre.org/techniques/T1685) | [AML.T0138](https://atlas.mitre.org/techniques/AML.T0138) | Sigma |
+| [`AW-DE-004`](docs/rules/AW-DE-004.md) | Agent clears or disables shell history | medium | [T1070.003](https://attack.mitre.org/techniques/T1070/003), [T1690](https://attack.mitre.org/techniques/T1690) | [AML.T0138](https://atlas.mitre.org/techniques/AML.T0138) | Sigma |
+| [`AW-DE-005`](docs/rules/AW-DE-005.md) | Agent removes the macOS quarantine attribute | high | [T1553.001](https://attack.mitre.org/techniques/T1553/001) | [AML.T0053](https://atlas.mitre.org/techniques/AML.T0053) | Sigma |
+| [`AW-MCP-001`](docs/rules/AW-MCP-001.md) | MCP tool description changed after first approval (rug pull) | high | [T1195.002](https://attack.mitre.org/techniques/T1195/002) | [AML.T0109](https://atlas.mitre.org/techniques/AML.T0109), [AML.T0110.000](https://atlas.mitre.org/techniques/AML.T0110.000) | Scheduled analytic |
+| [`AW-MCP-002`](docs/rules/AW-MCP-002.md) | MCP tool description contains prompt-injection markers | high | [T1195.002](https://attack.mitre.org/techniques/T1195/002) | [AML.T0110.000](https://atlas.mitre.org/techniques/AML.T0110.000), [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001) | Sigma |
+| [`AW-MCP-003`](docs/rules/AW-MCP-003.md) | MCP tool name shadowing across servers | medium | [T1036](https://attack.mitre.org/techniques/T1036) | [AML.T0074](https://atlas.mitre.org/techniques/AML.T0074), [AML.T0110.000](https://atlas.mitre.org/techniques/AML.T0110.000) | Sigma correlation |
+| [`AW-MCP-004`](docs/rules/AW-MCP-004.md) | MCP server started from a temporary or download directory | medium | [T1204.002](https://attack.mitre.org/techniques/T1204/002), [T1195.002](https://attack.mitre.org/techniques/T1195/002) | [AML.T0011.002](https://atlas.mitre.org/techniques/AML.T0011.002), [AML.T0010.005](https://atlas.mitre.org/techniques/AML.T0010.005) | Sigma |
+| [`AW-AG-001`](docs/rules/AW-AG-001.md) | Injection pivot from external content to a sensitive command | high | [T1059](https://attack.mitre.org/techniques/T1059) | [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001), [AML.T0053](https://atlas.mitre.org/techniques/AML.T0053) | Sigma correlation |
+| [`AW-AG-002`](docs/rules/AW-AG-002.md) | Agent tool call targets a sensitive path outside the project | medium | [T1005](https://attack.mitre.org/techniques/T1005), [T1083](https://attack.mitre.org/techniques/T1083) | [AML.T0037](https://atlas.mitre.org/techniques/AML.T0037) | Sigma |
+| [`AW-AG-003`](docs/rules/AW-AG-003.md) | Agent runs a destructive command | high | [T1485](https://attack.mitre.org/techniques/T1485) | [AML.T0101](https://atlas.mitre.org/techniques/AML.T0101) | Sigma |
+| [`AW-AG-004`](docs/rules/AW-AG-004.md) | Burst of agent tool calls (possible runaway agent) | low | [T1496](https://attack.mitre.org/techniques/T1496) | [AML.T0034.002](https://atlas.mitre.org/techniques/AML.T0034.002) | Sigma correlation |
+<!-- END generated rule table -->
+
+## Limitations
+
+- Linux and macOS only; Windows (Sysmon) is a stretch goal.
+- The macOS sensor needs `sudo eslogger` with Full Disk Access; the attack
+  lab uses strace inside its sandbox instead of eBPF.
+- AW-EX-005 (DNS exfiltration) is deferred: no source records DNS queries.
+- Single-event rules alert in the lab through `agentwatch rules scan` and
+  the converted queries; only the correlations run as OpenSearch monitors.
+- The attack scenarios are scripted (a hijacked model's actions replayed);
+  live-model runs with Ollama are optional and not part of CI.
+- The hook logger and lineage signatures are tested with Claude Code; other
+  agents are detected by process name but have no hook logger yet.
+
+## Roadmap
+
+Milestones M0 to M7 are described below (section 9) with a report each in
+[docs/milestones](docs/milestones/). Stretch goals are in section 13.
 
 ---
+
+# Project plan
+
+The rest of this file is the original project plan, kept up to date as the
+source of truth for scope and milestones (AGENTS.md).
 
 ## 1. Problem Statement
 
@@ -217,6 +317,7 @@ agentwatch/
 │   ├── index.md
 │   ├── threat-model.md
 │   ├── schema.md                # event fields and source mapping
+│   ├── coverage/                # M7: Navigator layers + coverage tables (`agentwatch rules coverage`, ADR 0026)
 │   └── rules/                   # auto-generated per-rule pages
 ├── schema/
 │   └── agentwatch_event.schema.json   # generated from collector/agentwatch/schema.py
@@ -275,12 +376,8 @@ agentwatch/
 │       ├── S01_poisoned_docs_page_exfiltrates_aws_credentials.yaml
 │       ├── ...
 │       └── coverage.json        # generated by `agentwatch scenario run`
-├── navigator/
-│   ├── attack_layer.json
-│   └── atlas_coverage.md
 ├── scripts/
-│   ├── convert_all.sh           # M4: every rule to every backend → dist/
-│   └── coverage.py
+│   └── convert_all.sh           # M4: every rule to every backend → dist/
 └── .github/workflows/
     ├── ci.yml
     └── docs.yml
@@ -587,7 +684,7 @@ The implemented rule is [`rules/credential_access/aw_ca_001_agent_reads_cloud_cr
 
 ### M7 — Coverage, Docs & Publication (Week 10)
 **Tasks**
-- [ ] `scripts/coverage.py` → ATT&CK Navigator layer JSON + ATLAS coverage markdown table.
+- [x] ATT&CK Navigator layer JSON + ATLAS coverage markdown table: `agentwatch rules coverage` writes [docs/coverage/](docs/coverage/index.md) (ATT&CK and ATLAS Navigator layers, ATT&CK, ATLAS and OWASP tables), replacing the planned `scripts/coverage.py` ([ADR 0026](docs/decisions/0026-coverage-layer-and-tables.md)).
 - [ ] MkDocs site with per-rule pages auto-generated from YAML (`agentwatch rules docs` since M4, ADR 0018), deployed via GitHub Pages.
 - [ ] README: architecture diagram, quickstart (`make lab-up`, `make test`), rule table, demo GIF.
 - [ ] Blog post: "Detecting hijacked AI coding agents with Sigma" + submit CFP (BSides Pune/Bangalore, Nullcon, c0c0n, DEF CON AI Village / Blue Team Village).

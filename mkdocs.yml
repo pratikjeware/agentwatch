@@ -59,6 +59,7 @@ nav:
   - Evaluation: evaluation.md
   - Reference:
       - Detection backlog: reference/backlog.md
+      - Framework coverage: coverage/index.md
       - Attack scenarios:
           - Catalogue: scenarios/index.md
           - Coverage report: scenarios/coverage.md
@@ -130,6 +131,7 @@ nav:
       - 0023 Benign baseline and false-positive budget: decisions/0023-benign-baseline-and-false-positive-budget.md
       - 0024 Claude Code's own keychain read and config saves: decisions/0024-claude-code-own-token-and-config-saves.md
       - 0025 The GitHub CLI's own keychain read: decisions/0025-gh-cli-token-read.md
+      - 0026 Coverage layer and tables: decisions/0026-coverage-layer-and-tables.md
   - Milestones:
       - M0 Setup and research: milestones/M0.md
       - M1 Telemetry collection: milestones/M1.md

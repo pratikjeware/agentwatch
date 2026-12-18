@@ -14,7 +14,15 @@ from typer.testing import CliRunner
 from agentwatch.cli import app
 from agentwatch.detection import cli as rules_cli
 from agentwatch.detection.cli import parse_duration, schema_fields
-from agentwatch.detection.docs import NAV_BEGIN, NAV_END, DocsError, update_nav
+from agentwatch.detection.docs import (
+    NAV_BEGIN,
+    NAV_END,
+    README_BEGIN,
+    README_END,
+    DocsError,
+    update_nav,
+    update_readme,
+)
 from agentwatch.lab.client import ApiClient, Response
 from agentwatch.validate import SchemaFileError
 from tests.conftest import REPO_ROOT
@@ -95,11 +103,14 @@ def test_rules_docs_writes_and_checks(tmp_path: Path) -> None:
     out = tmp_path / "rules"
     mkdocs = tmp_path / "mkdocs.yml"
     shutil.copy(REPO_ROOT / "mkdocs.yml", mkdocs)
-    args = ["rules", "docs", "--out", str(out), "--mkdocs", str(mkdocs)]
+    readme = tmp_path / "README.md"
+    shutil.copy(REPO_ROOT / "README.md", readme)
+    args = ["rules", "docs", "--out", str(out), "--mkdocs", str(mkdocs), "--readme", str(readme)]
     assert runner.invoke(app, [*args, "--check"]).exit_code == 1
     assert runner.invoke(app, args).exit_code == 0
     assert (out / "index.md").read_text() == (REPO_ROOT / "docs/rules/index.md").read_text()
     assert mkdocs.read_text() == (REPO_ROOT / "mkdocs.yml").read_text()
+    assert readme.read_text() == (REPO_ROOT / "README.md").read_text()
     assert runner.invoke(app, [*args, "--check"]).exit_code == 0
     assert runner.invoke(app, ["rules", "docs", "--check"]).exit_code == 0
 
@@ -181,3 +192,21 @@ def test_schema_fields(tmp_path: Path) -> None:
     bad.write_text("{", encoding="utf-8")
     with pytest.raises(SchemaFileError, match="not JSON"):
         schema_fields(bad)
+
+
+def test_readme_table_replaces_only_the_marked_block() -> None:
+    text = f"intro\n{README_BEGIN}\nold\n{README_END}\noutro\n"
+    assert update_readme(text, ["| a |"]) == f"intro\n{README_BEGIN}\n| a |\n{README_END}\noutro\n"
+
+
+@pytest.mark.parametrize("text", ["no markers", f"{README_END}\n{README_BEGIN}"])
+def test_readme_without_markers_is_an_error(text: str) -> None:
+    with pytest.raises(DocsError, match=r"README\.md needs"):
+        update_readme(text, [])
+
+
+def test_readme_table_links_rules_and_identifiers() -> None:
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "| [`AW-EX-005`](docs/rules/AW-EX-005.md) |" in readme
+    assert "[T1552.001](https://attack.mitre.org/techniques/T1552/001)" in readme
+    assert "| Deferred |" in readme

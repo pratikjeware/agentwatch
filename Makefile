@@ -13,6 +13,9 @@ SHELL := /bin/bash
 AGENTWATCH_LOG_DIR ?= $(HOME)/.agentwatch
 # Where `make lab-demo` writes the collected example events.
 LAB_DEMO_DIR ?= lab/.state/demo
+# The attack scenario `make lab-scenario` runs and loads into the lab.
+SCENARIO ?= S01
+SCENARIO_DIR := lab/.state/scenarios/$(SCENARIO)
 
 export AGENTWATCH_LOG_DIR
 export LAB_UID := $(shell id -u)
@@ -21,7 +24,7 @@ export LAB_GID := $(shell id -g)
 COMPOSE := docker compose -f lab/docker-compose.yml
 AW := uv run agentwatch
 
-.PHONY: help lab-init lab-up lab-demo lab-status lab-logs lab-down lab-reset scenarios scenarios-check benign benign-check
+.PHONY: help lab-init lab-up lab-demo lab-scenario lab-status lab-logs lab-down lab-reset scenarios scenarios-check benign benign-check
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -42,6 +45,13 @@ lab-demo: ## Load the example sessions from examples/, shifted to now
 	$(AW) collect --source tetragon --strict -i examples/tetragon-claude-session.ndjson -o "$(LAB_DEMO_DIR)/tetragon.ndjson"
 	$(AW) lab replay --rebase-time "$(LAB_DEMO_DIR)/eslogger.ndjson" "$(LAB_DEMO_DIR)/tetragon.ndjson" \
 	  examples/claude-hooks-session.ndjson examples/mcp-tap-session.ndjson
+
+lab-scenario: ## Run one attack scenario (SCENARIO=S01) in the sandbox and load its events into the lab
+	$(AW) scenario run "$(SCENARIO)"
+	find "$(SCENARIO_DIR)" -maxdepth 1 \( -name strace-events.ndjson -o -name hooks.ndjson -o -name mcp.ndjson \) -print0 \
+	  | xargs -0 $(AW) lab replay --rebase-time
+	@echo "Correlation alerts appear in Dashboards > Alerting > Alerts within about a minute."
+	@echo "Expected and detected rules: $(SCENARIO_DIR)/result.json"
 
 lab-status: ## Show cluster health and event counts per index
 	$(AW) lab status

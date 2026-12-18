@@ -69,8 +69,8 @@ numbers on the M3 lab (OpenSearch 3.10.1).
 | Test logs passing (SQLite harness) | 168 of 168 (82 positive, 86 negative) | `uv run agentwatch rules test` or `uv run pytest -q tests/test_rules.py` |
 | Test logs passing in OpenSearch | 162 of 162: 144 Lucene query checks (single-event and base rules) and 18 monitor dry runs (correlations); the 6 analytic logs run only in the harness | `uv run pytest -q tests/e2e/test_monitors_e2e.py` on a running lab |
 | Backends supported | 4 (Lucene for OpenSearch and Elasticsearch, ES\|QL, Splunk SPL, SQLite) with 0 conversion errors | `bash scripts/convert_all.sh` |
-| ATLAS techniques covered | 24 distinct (target ≥ 8) | Backlog entries without `deferred`, from `backlog/rules.yaml` |
-| ATT&CK techniques covered | 37 distinct | Same |
+| ATLAS techniques covered | 24 distinct (target ≥ 8) | `uv run agentwatch rules coverage`; the [coverage page](coverage/index.md) and [ATLAS layer](coverage/atlas-layer.json) count implemented rules only |
+| ATT&CK techniques covered | 37 distinct (1 more planned: T1071.004, AW-EX-005 deferred) | Same; the [Navigator layer](coverage/attack-layer.json) |
 | Harness run time | under 1 s for all 168 logs | `time uv run agentwatch rules test` |
 
 Every rule's reference page lists its test logs; the
@@ -123,3 +123,23 @@ corpus is minutes of scripted work, not the eight hours the README metric
 is defined over; it counts as part of one eight-hour session, which allows
 one false positive per high or critical rule. Recorded sessions from real
 use are measured with `agentwatch rules noise` ([benign baseline](benign.md#recorded-sessions)).
+
+## M7 numbers and how to reproduce them
+
+Measured on 2026-12-18 on a fresh Linux container (4 vCPU, 15 GB, Docker
+Engine 29.9.3, no images cached, `uv sync` already done), following the
+README quickstart. The acceptance bar is a newcomer going from clone to
+alerts in under 30 minutes.
+
+| Step | Time | Command |
+|---|---|---|
+| Start the search lab, including image pulls | 2 min 17 s | `time make lab-up` |
+| Build the sandbox image, run S01, replay its events | 2 min 1 s (21 s once the image is built) | `time make lab-scenario` |
+| Correlation alerts (AW-AG-001, AW-EX-006) listed in Alerting | under 1 min after the replay | Dashboards > Alerting > Alerts |
+| Total from a clean checkout to alerts | about 6 minutes plus `uv sync` | |
+
+| Number | Value | Command |
+|---|---|---|
+| ATT&CK techniques covered by implemented rules | 37 (1 more planned) | `uv run agentwatch rules coverage`; [coverage](coverage/index.md) |
+| ATLAS techniques covered by implemented rules | 24 (target ≥ 8) | Same |
+| OWASP LLM and Agentic Top 10 items covered | 12 | Same |
