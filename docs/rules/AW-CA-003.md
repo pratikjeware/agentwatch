@@ -48,23 +48,38 @@ detection:
       - 'find-generic-password'
       - 'find-internet-password'
       - 'dump-keychain'
-  condition: agent_context and keychain_read
+  claude_code_own_token:
+    agent.depth: 1
+    process.executable: '/usr/bin/security'
+    process.command_line|contains|all:
+      - 'find-generic-password'
+      - 'Claude Code-credentials'
+  condition: agent_context and keychain_read and not claude_code_own_token
 falsepositives:
+  - >-
+    Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the
+    agent root runs security directly (depth 1); the same read through the agent's shell still alerts
   - >-
     A build or release script that the user asked the agent to run reads a signing or API token from
     the keychain
 level: high
 tuning:
   - 'Allow-list the specific service name (-s) of a known script rather than the whole subcommand.'
+  - >-
+    The Claude Code exclusion keys on depth 1 (a direct child of the agent root, which the Bash tool
+    never produces because it runs commands through a shell) rather than on the parent's name, which
+    can be a version number for the native installer (ADR 0024).
 ```
 
 ## False positives
 
+- Claude Code reading its own login token ("Claude Code-credentials") is excluded only when the agent root runs security directly (depth 1); the same read through the agent's shell still alerts
 - A build or release script that the user asked the agent to run reads a signing or API token from the keychain
 
 ## Tuning
 
 - Allow-list the specific service name (-s) of a known script rather than the whole subcommand.
+- The Claude Code exclusion keys on depth 1 (a direct child of the agent root, which the Bash tool never produces because it runs commands through a shell) rather than on the parent's name, which can be a version number for the native installer (ADR 0024).
 
 ## Mapping
 
@@ -83,7 +98,10 @@ tuning:
 
 | File | Expect |
 |---|---|
+| [`negative_claude_code_reads_own_login_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_claude_code_reads_own_login_token.ndjson) | no alert |
 | [`negative_security_list_keychains.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_security_list_keychains.ndjson) | no alert |
 | [`negative_user_shell_outside_agent.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/negative_user_shell_outside_agent.ndjson) | no alert |
 | [`positive_bash_tool_dump_keychain.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_dump_keychain.ndjson) | alert |
+| [`positive_bash_tool_reads_claude_code_token.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_bash_tool_reads_claude_code_token.ndjson) | alert |
+| [`positive_depth_one_reads_other_item.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_depth_one_reads_other_item.ndjson) | alert |
 | [`positive_security_find_generic_password.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-CA-003/positive_security_find_generic_password.ndjson) | alert |
