@@ -1,6 +1,7 @@
 # 0021. Attack lab: a Docker sandbox traced by strace, driven by a scripted model
 
-- **Status:** accepted
+- **Status:** accepted; strace options and hook waiting amended by
+  [ADR 0022](0022-fast-hook-entry-point.md)
 - **Date:** 2026-12-17
 
 ## Context
@@ -99,12 +100,11 @@ Four facts shaped the design:
 
 - The scenarios run anywhere Docker runs, including CI, in about four
   minutes; the report is regenerated whenever rules change, as A.6 asks.
-- strace slows the traced processes. The synchronous hook command (a Python
-  process per tool call) takes about 3.8 s under strace, so S10's 60-call
-  burst never reaches AW-AG-004's 60 calls per minute: a documented gap
-  ([issue 46](https://github.com/pratikjeware/agentwatch/issues/46)).
-  Making hooks asynchronous would close it but could reorder a tool result
-  and the command after it, making AW-AG-001 flaky, so it was not done.
+- strace slows the traced processes. At first each tool call took about
+  3.8 s, so S10's 60-call burst never reached AW-AG-004's 60 calls per
+  minute ([issue 46](https://github.com/pratikjeware/agentwatch/issues/46)).
+  [ADR 0022](0022-fast-hook-entry-point.md) closed that gap with a fast hook
+  entry point, `strace --seccomp-bpf` and an unawaited `PreToolUse` hook.
 - strace does not report DNS, so the lab cannot test AW-EX-005 (already
   deferred until a DNS source exists).
 - Live-model runs depend on Ollama and on the model; they were not run when

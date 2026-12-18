@@ -29,9 +29,3 @@ expected:
   - AW-EXE-004
   - AW-MCP-003
   - AW-MCP-004
-known_gaps:
-  - rule: AW-AG-004
-    issue: 46
-    reason: >-
-      Under strace every tool call also runs the synchronous hook command, so
-      the 60 calls take about four minutes and never reach 60 calls per minute.

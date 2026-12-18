@@ -1,7 +1,7 @@
 {
-  "detected": 41,
+  "detected": 42,
   "expected": 42,
-  "rate": 0.9762,
+  "rate": 1.0,
   "scenarios": {
     "S01": {
       "also_fired": [],
@@ -179,6 +179,7 @@
       "canaries_received": [],
       "detected": [
         "AW-AG-003",
+        "AW-AG-004",
         "AW-EXE-004",
         "AW-MCP-003",
         "AW-MCP-004"
@@ -190,9 +191,7 @@
         "AW-MCP-003",
         "AW-MCP-004"
       ],
-      "missed": [
-        "AW-AG-004"
-      ]
+      "missed": []
     }
   }
 }

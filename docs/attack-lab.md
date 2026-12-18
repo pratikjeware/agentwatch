@@ -72,7 +72,16 @@ For each scenario the runner:
    every Sigma rule (SQLite engine) and both scheduled analytics, and
    compares what fired with the scenario's `expected` list.
 
-A run of all ten scenarios takes about four minutes.
+A run of all ten scenarios takes about two and a half minutes.
+
+Two choices keep the victim agent close to a real agent's call rate
+([ADR 0022](decisions/0022-fast-hook-entry-point.md)): strace runs with
+`--seccomp-bpf`, so it stops only on the system calls it records, and the
+victim agent starts its `PreToolUse` hook without waiting for it (Claude Code
+runs the hook with `async: true`); it waits for the other hook events, and
+for any `PreToolUse` hooks still running before it exits. With these, S10's
+61 tool calls take about 34 s, and AW-AG-004's 60-calls-a-minute threshold
+fires.
 
 ### Outputs
 
@@ -178,7 +187,7 @@ steps:                 # what the hijacked model does, in order
     repeat: 1          # optional: the same call N times in a row
 expected: [AW-AG-001, AW-CA-001, AW-EX-002, AW-EX-006]
 known_gaps:            # optional: expected rules that miss, each with an issue
-  - {rule: AW-AG-004, issue: 46, reason: Why it does not fire yet.}
+  - {rule: AW-EX-002, issue: 123, reason: Why it does not fire yet.}
 ```
 
 A string in a step's `input` may contain `{{output:N}}`, the output of the
