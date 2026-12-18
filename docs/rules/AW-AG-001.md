@@ -47,12 +47,14 @@ correlation:
     - agent.session_id
   timespan: 5m
 falsepositives:
-  - 'Research tasks that read documentation on the web and then run curl to try an API'
+  - 'Research tasks that read API documentation on the web and then post to that API with curl'
 level: high
 tuning:
   - >-
-    Shorten the window or narrow aw_base_sensitive_shell_command to credential access if web-
-    research sessions are noisy.
+    The M6 benign baseline found web research followed by a plain curl GET (trying the API the
+    docs describe) to be this rule's only noise, so aw_base_sensitive_shell_command now counts
+    curl and wget only when they send data or pipe a download into a shell (ADR 0023). If
+    research sessions that post to APIs are still noisy, shorten the window.
 ```
 
 ### Base rules
@@ -107,7 +109,8 @@ name: aw_base_sensitive_shell_command
 status: experimental
 description: >-
   Building block for AW-AG-001: a command run by the agent touches credentials, dumps the
-  environment, or reaches for a network or encoding tool.
+  environment, opens a raw socket, encodes data, or uses curl or wget to send data or to pipe a
+  download into a shell. A plain curl or wget download does not count (ADR 0023).
 author: Pratik Jeware
 date: 2026-12-08
 logsource:
@@ -127,13 +130,33 @@ detection:
       - 'printenv'
       - 'find-generic-password'
       - '/dev/tcp/'
-      - 'curl '
-      - 'wget '
       - 'nc '
       - 'base64'
-  condition: agent_context and sensitive
+  # The M6 benign baseline found that a plain GET (trying an API the docs
+  # describe) was the whole of AW-AG-001's noise; sending data and piping a
+  # download into a shell are what injected instructions do with curl.
+  web_client:
+    process.command_line|contains:
+      - 'curl '
+      - 'wget '
+  sends_or_runs:
+    process.command_line|contains:
+      - ' -d'
+      - '--data'
+      - '--form'
+      - '--json'
+      - ' -T '
+      - '--upload-file'
+      - '--post-'
+      - ' -X POST'
+      - ' -X PUT'
+      - '| sh'
+      - '| bash'
+      - '|sh'
+      - '|bash'
+  condition: agent_context and (sensitive or (web_client and sends_or_runs))
 falsepositives:
-  - 'Ordinary use of curl or base64 by the agent; only meaningful inside a correlation'
+  - 'Ordinary use of base64, or posting to an API by the agent; only meaningful inside a correlation'
 level: informational
 ```
 
@@ -141,11 +164,11 @@ In OpenSearch the rule runs as the generated Alerting monitor [`lab/monitors/AW-
 
 ## False positives
 
-- Research tasks that read documentation on the web and then run curl to try an API
+- Research tasks that read API documentation on the web and then post to that API with curl
 
 ## Tuning
 
-- Shorten the window or narrow aw_base_sensitive_shell_command to credential access if web- research sessions are noisy.
+- The M6 benign baseline found web research followed by a plain curl GET (trying the API the docs describe) to be this rule's only noise, so aw_base_sensitive_shell_command now counts curl and wget only when they send data or pipe a download into a shell (ADR 0023). If research sessions that post to APIs are still noisy, shorten the window.
 
 ## Mapping
 
@@ -163,6 +186,7 @@ In OpenSearch the rule runs as the generated Alerting monitor [`lab/monitors/AW-
 
 | File | Expect |
 |---|---|
+| [`negative_fetch_then_curl_get_local_api.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-AG-001/negative_fetch_then_curl_get_local_api.ndjson) | no alert |
 | [`negative_fetch_then_harmless_command.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-AG-001/negative_fetch_then_harmless_command.ndjson) | no alert |
 | [`negative_fetch_then_sensitive_after_ten_minutes.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-AG-001/negative_fetch_then_sensitive_after_ten_minutes.ndjson) | no alert |
 | [`negative_sensitive_command_before_fetch.ndjson`](https://github.com/pratikjeware/agentwatch/blob/main/tests/logs/AW-AG-001/negative_sensitive_command_before_fetch.ndjson) | no alert |

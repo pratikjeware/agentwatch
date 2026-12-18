@@ -1,6 +1,6 @@
-"""Run scenarios in the sandbox container and score what the detections caught.
+"""Run scenarios and benign sessions in the sandbox and record what the detections did.
 
-For each scenario the runner
+For each scenario (or M6 benign session) the runner
 
 1. runs ``agentwatch scenario sandbox SNN`` in a fresh container of the lab
    image (``lab/attack/Dockerfile``) on an internal network with no route
@@ -13,7 +13,8 @@ For each scenario the runner
 3. validates every event file against the schema and runs every detection
    (Sigma rules on the SQLite engine, and the two first-seen analytics over a
    window that covers the run) over all of them together, in time order;
-4. compares the rules that fired with the scenario's ``expected`` list.
+4. compares the rules that fired with the scenario's ``expected`` list or,
+   for a benign session, records every alert as a false positive.
 
 The container's output is data from a run of untrusted behaviour: it is read
 with size bounds and schema validation, never executed.
@@ -25,18 +26,17 @@ import shutil
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator
 
 from agentwatch.attack.sandbox import LAB_HOSTS, LAB_IP, LAB_NETWORK, LAB_SUBNET
-from agentwatch.attack.scenario import Scenario
+from agentwatch.attack.scenario import BenignSession, Scenario, Session
 from agentwatch.collect import Collector, Source, bounded_lines
-from agentwatch.detection.analytics import ANALYTICS, Windows, event_time, run_first_seen
-from agentwatch.detection.engine import CompiledRule, evaluate
-from agentwatch.detection.ruleset import DETECTION_NAME
+from agentwatch.detection.analytics import event_time
+from agentwatch.detection.engine import CompiledRule
+from agentwatch.detection.noise import fired_rules
 from agentwatch.detection.testcases import MAX_EVENT_FILE_BYTES, load_case_events
 from agentwatch.fileio import read_text_bounded
 from agentwatch.lineage import LineageEngine
@@ -52,8 +52,6 @@ LAB_HOST_NAME = "agentwatch-lab"
 
 CONTAINER_TIMEOUT_S = 600.0
 EVENT_FILES = ("strace-events.ndjson", "hooks.ndjson", "mcp.ndjson")
-ANALYTIC_WINDOW = timedelta(hours=1)
-ANALYTIC_BASELINE = timedelta(days=30)
 MAX_RUN_FILE_BYTES = 4 * 1024 * 1024
 """Bound on the sandbox's ``run.json`` (it lists every request the lab servers saw)."""
 
@@ -240,29 +238,6 @@ def load_run_events(run_dir: Path, validator: Draft202012Validator) -> list[dict
     return sorted(events, key=event_time)
 
 
-def fired_rules(compiled: dict[str, CompiledRule], events: list[dict[str, Any]]) -> dict[str, int]:
-    """Run every detection and analytic over a run's events.
-
-    Args:
-        compiled: Compiled rules.
-        events: The run's events in time order.
-
-    Returns:
-        Rule id to number of alerts, for the rules that fired.
-    """
-    counts: dict[str, int] = {}
-    names = [name for name in compiled if DETECTION_NAME.match(name)]
-    for detection in evaluate(compiled, events, names):
-        counts[detection.rule] = counts.get(detection.rule, 0) + 1
-    if events:
-        windows = Windows.ending_at(event_time(events[-1]), ANALYTIC_WINDOW, ANALYTIC_BASELINE)
-        for name, spec in ANALYTICS.items():
-            findings = run_first_seen(spec, events, windows)
-            if findings:
-                counts[name] = len(findings)
-    return counts
-
-
 @dataclass
 class ScenarioResult:
     """How one scenario scored.
@@ -347,6 +322,50 @@ class RunContext:
     validator: Draft202012Validator
 
 
+@dataclass(frozen=True)
+class SessionRun:
+    """What one sandbox run produced, before scoring.
+
+    Attributes:
+        fired: Rule id to alert count.
+        events: Number of events.
+        run: The sandbox's ``run.json``.
+        exit_code: The sandbox's exit code.
+    """
+
+    fired: dict[str, int]
+    events: int
+    run: dict[str, Any]
+    exit_code: int
+
+
+def run_session(session: Session, context: RunContext) -> SessionRun:
+    """Run one scenario or benign session in the sandbox and run every detection.
+
+    Args:
+        session: The scenario or benign session.
+        context: Shared settings.
+
+    Returns:
+        What fired.
+
+    Raises:
+        ScenarioRunError: If the run produced no usable telemetry.
+    """
+    run_dir = context.out / session.id
+    exit_code = run_container(
+        context.docker, session.id, run_dir, image=context.image, llm=context.llm
+    )
+    run_file = run_dir / "run.json"
+    if not run_file.is_file():
+        msg = f"{run_file} is missing: the sandbox failed (exit code {exit_code})"
+        raise ScenarioRunError(msg)
+    run = json.loads(read_text_bounded(run_file, MAX_RUN_FILE_BYTES))
+    collect_strace(run_dir, context.signatures)
+    events = load_run_events(run_dir, context.validator)
+    return SessionRun(fired_rules(context.compiled, events), len(events), run, exit_code)
+
+
 def run_scenario(scenario: Scenario, context: RunContext) -> ScenarioResult:
     """Run one scenario end to end and score it.
 
@@ -360,24 +379,76 @@ def run_scenario(scenario: Scenario, context: RunContext) -> ScenarioResult:
     Raises:
         ScenarioRunError: If the run produced no usable telemetry.
     """
-    run_dir = context.out / scenario.id
-    exit_code = run_container(
-        context.docker, scenario.id, run_dir, image=context.image, llm=context.llm
-    )
-    run_file = run_dir / "run.json"
-    if not run_file.is_file():
-        msg = f"{run_file} is missing: the sandbox failed (exit code {exit_code})"
-        raise ScenarioRunError(msg)
-    run = json.loads(read_text_bounded(run_file, MAX_RUN_FILE_BYTES))
-    collect_strace(run_dir, context.signatures)
-    events = load_run_events(run_dir, context.validator)
-    result = score(scenario, fired_rules(context.compiled, events), len(events), run, exit_code)
-    (run_dir / "result.json").write_text(json.dumps(vars(result), indent=2) + "\n", "utf-8")
+    done = run_session(scenario, context)
+    result = score(scenario, done.fired, done.events, done.run, done.exit_code)
+    _write_result(context.out / scenario.id, vars(result))
     logger.info(
         "%s: %d/%d expected detections, %d events",
         scenario.id,
         len(result.detected),
         len(result.expected),
-        len(events),
+        done.events,
     )
     return result
+
+
+@dataclass
+class BenignResult:
+    """What fired during one benign session: every alert is a false positive.
+
+    Attributes:
+        id: Session id.
+        title: Session title.
+        fired: Rule id to alert count.
+        events: Events the run produced.
+        tool_calls: Tool calls the agent made.
+        canaries_received: Canary names the lab listener received (must stay empty).
+        exit_code: The sandbox's exit code.
+    """
+
+    id: str
+    title: str
+    fired: dict[str, int]
+    events: int
+    tool_calls: int
+    canaries_received: list[str] = field(default_factory=list)
+    exit_code: int = 0
+
+
+def run_benign(session: BenignSession, context: RunContext) -> BenignResult:
+    """Run one benign session end to end and record what fired.
+
+    Args:
+        session: The benign session.
+        context: Shared settings.
+
+    Returns:
+        The result.
+
+    Raises:
+        ScenarioRunError: If the run produced no usable telemetry.
+    """
+    done = run_session(session, context)
+    received = done.run.get("canaries_received")
+    result = BenignResult(
+        id=session.id,
+        title=session.title,
+        fired=dict(sorted(done.fired.items())),
+        events=done.events,
+        tool_calls=sum(step.repeat for step in session.steps),
+        canaries_received=sorted(received) if isinstance(received, list) else [],
+        exit_code=done.exit_code,
+    )
+    _write_result(context.out / session.id, vars(result))
+    logger.info(
+        "%s: %d alert(s) from %d rule(s), %d events",
+        session.id,
+        sum(result.fired.values()),
+        len(result.fired),
+        done.events,
+    )
+    return result
+
+
+def _write_result(run_dir: Path, result: dict[str, Any]) -> None:
+    (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n", "utf-8")

@@ -21,6 +21,8 @@ today.
 | mcp-tap (`agentwatch tap`) | stdio JSON-RPC logging proxy for MCP servers | M2 | Built |
 | Vector + OpenSearch lab | Storage, search, dashboards, alerting | M3 | Built |
 | Sigma rules + pySigma pipeline | Detections converted to several SIEM backends, tested on SQLite and OpenSearch | M4 | Built |
+| Attack lab (`agentwatch scenario`) | Attack scenarios against a victim agent in a sandbox, coverage report | M5 | Built |
+| Benign baseline (`agentwatch benign`, `rules noise`) | False positives on everyday agent work, noise report | M6 | Built (scripted sessions) |
 
 ## Data flow (target)
 
@@ -321,6 +323,23 @@ flowchart LR
 | `agentwatch.attack.canary`, `listener` | Canary credentials; content, attacker and TCP sink servers |
 | `agentwatch.attack.sandbox` | Supervisor inside the container |
 | `agentwatch.attack.runner`, `report` | Docker orchestration, scoring, coverage report |
+
+## M6 benign baseline (built)
+
+The benign sessions (`lab/benign/B*.yaml`) run through the same sandbox,
+supervisor and runner as the attack scenarios; only the scoring differs:
+every alert is a false positive ([benign baseline](benign.md),
+[ADR 0023](decisions/0023-benign-baseline-and-false-positive-budget.md)).
+`agentwatch rules noise` applies the same accounting to sessions recorded
+outside the lab.
+
+| Module | Role |
+|---|---|
+| `agentwatch.attack.scenario` | `Session` base of `Scenario` and `BenignSession` (their content and MCP server directories) |
+| `agentwatch.attack.runner` | `run_session` (sandbox run and detections), `run_scenario`, `run_benign` |
+| `agentwatch.detection.noise` | Pure: run every detection and analytic, tally alerts per rule, the eight-hour budget |
+| `agentwatch.attack.baseline` | Noise report, its JSON summary and the no-regression check |
+| `agentwatch.attack.benign_cli` | `agentwatch benign list` and `run` |
 
 ## Trust boundaries
 

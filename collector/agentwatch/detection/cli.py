@@ -1,8 +1,9 @@
-"""``agentwatch rules`` and ``agentwatch analytics`` (milestone M4).
+"""``agentwatch rules`` and ``agentwatch analytics`` (milestones M4 and M6).
 
 * ``rules validate``: metadata checks on top of ``sigma check`` (ADR 0018).
 * ``rules test``: run every positive and negative test log.
 * ``rules scan``: run every detection over event files and print alerts.
+* ``rules noise``: replay benign sessions and rank rules by false positives (M6).
 * ``rules monitors``: generate the OpenSearch Alerting monitors (ADR 0019).
 * ``rules docs``: generate the per-rule reference pages.
 * ``analytics run``: run the scheduled first-seen analytics (ADR 0020).
@@ -34,6 +35,14 @@ from agentwatch.detection.analytics import (
 from agentwatch.detection.docs import DocsError, DocsInput, render_pages, update_nav
 from agentwatch.detection.engine import EngineError, compile_rules, evaluate
 from agentwatch.detection.monitors import MonitorError, build_monitors, render_monitor
+from agentwatch.detection.noise import (
+    event_hours,
+    fired_rules,
+    over_budget,
+    render_table,
+    rule_catalogue,
+    tally,
+)
 from agentwatch.detection.ruleset import (
     DETECTION_NAME,
     CheckContext,
@@ -230,6 +239,67 @@ def rules_scan(
         }
         typer.echo(json.dumps(alert, separators=(",", ":"), ensure_ascii=False))
     logger.info("%d alert(s) from %d events", len(detections), len(events))
+
+
+@rules_app.command("noise")
+def rules_noise(
+    sessions: Annotated[
+        list[Path],
+        typer.Argument(help="Benign sessions: NDJSON event files, or directories of them."),
+    ],
+    rules: RulesOption = DEFAULT_RULES,
+    schema: SchemaOption = DEFAULT_SCHEMA,
+) -> None:
+    """Replay benign sessions through every rule and print the noise table.
+
+    Each argument is one session of agent activity that should raise no
+    alert: an NDJSON event file, or a directory whose *.ndjson files (the
+    collector's events, hooks.ndjson, mcp.ndjson of one working day) are
+    merged in time order so correlations can span them. Every detection and
+    analytic runs over each session; the table lists rules by false
+    positives, noisiest first, with their rate per eight hours of recorded
+    time. Exits 1 if a high or critical rule raises more than one false
+    positive per eight hours (the README M6 bar; ADR 0023).
+
+    Examples:
+        agentwatch rules noise recordings/day1 recordings/day2
+        agentwatch rules noise hooks.ndjson
+    """
+    with fail_on(_ERRORS):
+        compiled = compile_rules(load_ruleset(rules))
+        validator = load_validator(schema)
+        fired: dict[str, dict[str, int]] = {}
+        hours = 0.0
+        for session in sessions:
+            events = sorted(
+                (
+                    event
+                    for path in _session_files(session)
+                    for event in load_case_events(path, validator, MAX_EVENT_FILE_BYTES)
+                ),
+                key=event_time,
+            )
+            fired[str(session)] = fired_rules(compiled, events)
+            hours += event_hours(events)
+        noise = tally(fired, rule_catalogue(compiled))
+    typer.echo(render_table(noise, hours))
+    logger.info("%d session(s), %.2f h of events", len(sessions), hours)
+    problems = over_budget(noise, hours)
+    for problem in problems:
+        logger.error("%s", problem)
+    if problems:
+        raise typer.Exit(code=1)
+
+
+def _session_files(session: Path) -> list[Path]:
+    if not session.is_dir():
+        return [session]
+    # An empty file is a log nothing wrote to that day (no MCP use, say).
+    files = sorted(path for path in session.glob("*.ndjson") if path.stat().st_size)
+    if not files:
+        msg = f"{session}: no *.ndjson event files"
+        raise FileInputError(msg)
+    return files
 
 
 def _write_monitors(out_dir: Path, monitors: dict[str, dict[str, Any]], *, check: bool) -> None:

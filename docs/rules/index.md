@@ -16,7 +16,7 @@ OpenSearch/Elasticsearch Lucene, Elasticsearch ES|QL and Splunk with
 | [`AW-CA-003`](AW-CA-003.md) | Agent queries the macOS Keychain | high | Sigma | 2 positive / 2 negative |
 | [`AW-CA-004`](AW-CA-004.md) | Agent reads browser credential stores | high | Sigma | 2 positive / 2 negative |
 | [`AW-CA-005`](AW-CA-005.md) | Agent dumps the environment and then makes a network connection | medium | Sigma correlation | 1 positive / 3 negative |
-| [`AW-CA-006`](AW-CA-006.md) | Agent reads developer secret files | medium | Sigma | 2 positive / 2 negative |
+| [`AW-CA-006`](AW-CA-006.md) | Agent reads developer secret files | medium | Sigma | 5 positive / 4 negative |
 | [`AW-EX-001`](AW-EX-001.md) | Agent sends data to a known exfiltration or webhook service | high | Sigma | 2 positive / 2 negative |
 | [`AW-EX-002`](AW-EX-002.md) | curl or wget uploads a local file from agent lineage | high | Sigma | 3 positive / 2 negative |
 | [`AW-EX-003`](AW-EX-003.md) | MCP server process contacts a first-seen domain | medium | Scheduled analytic | 1 positive / 2 negative |
@@ -42,7 +42,7 @@ OpenSearch/Elasticsearch Lucene, Elasticsearch ES|QL and Splunk with
 | [`AW-MCP-002`](AW-MCP-002.md) | MCP tool description contains prompt-injection markers | high | Sigma | 2 positive / 2 negative |
 | [`AW-MCP-003`](AW-MCP-003.md) | MCP tool name shadowing across servers | medium | Sigma correlation | 1 positive / 2 negative |
 | [`AW-MCP-004`](AW-MCP-004.md) | MCP server started from a temporary or download directory | medium | Sigma | 2 positive / 2 negative |
-| [`AW-AG-001`](AW-AG-001.md) | Injection pivot from external content to a sensitive command | high | Sigma correlation | 1 positive / 3 negative |
+| [`AW-AG-001`](AW-AG-001.md) | Injection pivot from external content to a sensitive command | high | Sigma correlation | 1 positive / 4 negative |
 | [`AW-AG-002`](AW-AG-002.md) | Agent tool call targets a sensitive path outside the project | medium | Sigma | 2 positive / 2 negative |
 | [`AW-AG-003`](AW-AG-003.md) | Agent runs a destructive command | high | Sigma | 3 positive / 2 negative |
 | [`AW-AG-004`](AW-AG-004.md) | Burst of agent tool calls (possible runaway agent) | low | Sigma correlation | 1 positive / 2 negative |

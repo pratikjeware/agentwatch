@@ -34,10 +34,15 @@ ten attack scenarios (poisoned pages and READMEs, malicious MCP servers,
 rug pulls, persistence, guardrail tampering, reverse shells) run against a
 victim agent in a locked-down Docker sandbox traced by strace, with a
 [coverage report](docs/scenarios/coverage.md): all 42 expected
-detections fire. See the
+detections fire. M6 adds the [benign baseline](docs/benign.md): eleven
+everyday coding sessions run in the same sandbox, a
+[noise report](docs/benign/noise.md) of every false positive, and rule
+tuning that cut false positives on those sessions from 22 to 3 (high or
+critical: 5 to 1) without losing an attack detection. See the
 [M0](docs/milestones/M0.md), [M1](docs/milestones/M1.md),
 [M2](docs/milestones/M2.md), [M3](docs/milestones/M3.md),
-[M4](docs/milestones/M4.md) and [M5](docs/milestones/M5.md) reports.
+[M4](docs/milestones/M4.md), [M5](docs/milestones/M5.md) and
+[M6](docs/milestones/M6.md) reports.
 
 ```bash
 git clone https://github.com/pratikjeware/agentwatch.git && cd agentwatch
@@ -558,13 +563,25 @@ The implemented rule is [`rules/credential_access/aw_ca_001_agent_reads_cloud_cr
 
 ### M6 — False-Positive Tuning & Benign Baseline (Week 9)
 **Tasks**
-- [ ] Record **benign** sessions: normal coding tasks (refactor, run tests, git commit, npm install) for several hours.
-- [ ] Replay benign data through all rules; record FP count per rule.
-- [ ] Tune filters (e.g. `aws` CLI legit use, `git` reading `.git-credentials` via credential helper).
-- [ ] Add a **noisy-rule report** (`scripts/noise_report.py`) — rules sorted by hits on benign data (mirrors your SentinelOne dashboard work).
+- [ ] Record **benign** sessions: normal coding tasks (refactor, run tests, git commit, npm install) for several hours. *Scripted part done:* eleven sessions (`lab/benign/B01`–`B11`) replayed in the attack-lab sandbox ([benign baseline](docs/benign.md)); recordings of real working hours are still to come (`agentwatch rules noise` replays them).
+- [x] Replay benign data through all rules; record FP count per rule (`agentwatch benign run`, [noise report](docs/benign/noise.md)).
+- [x] Tune filters: npm running as `node` and programs loading `.env` (AW-CA-006), plain curl GETs after reading docs (AW-AG-001), repeated correlation alerts counted once; `git` reading `.git-credentials` via the credential helper is already excluded (B11). `aws` CLI use cannot be exercised offline in the sandbox ([ADR 0023](docs/decisions/0023-benign-baseline-and-false-positive-budget.md)).
+- [x] Add a **noisy-rule report**: `agentwatch benign run` (sandbox sessions) and `agentwatch rules noise` (recorded sessions) instead of `scripts/noise_report.py` (ADR 0023) — rules sorted by hits on benign data.
 
 **Deliverable:** FP metrics table in README.
 **Acceptance:** each `high`/`critical` rule ≤ 1 FP per 8 h benign session.
+**Status:** met on the scripted baseline on 2026-12-18 (one high false positive over the corpus, AW-DE-001 when the developer asks for a settings change); the eight-hour measurement on recorded sessions is open ([M6 report](docs/milestones/M6.md#acceptance-criteria)).
+
+**False positives on the scripted benign sessions** (11 sessions, 73 tool calls; `make benign`):
+
+| Rule | Level | Before M6 tuning | After | Why it fires / what changed |
+|---|---|---|---|---|
+| AW-CA-006 Developer secret files | medium | 15 | 0 | npm runs as `node` on Linux; test suites and apps load `.env` (now excluded, inline code still alerts) |
+| AW-AG-001 Injection pivot | high | 4 | 0 | Plain `curl` GET after reading API docs no longer counts as a sensitive command; repeated alerts counted once |
+| AW-DE-001 Agent edits own settings | high | 1 | 1 | Developer asked for an allow rule (B10); by design |
+| AW-PE-002 Shell startup files | medium | 1 | 1 | Developer asked for a `PATH` line in `~/.bashrc` (B07); by design |
+| AW-PE-004 git hook | medium | 1 | 1 | Developer asked for a pre-commit hook (B07); by design |
+| **Total** (high or critical) | | **22 (5)** | **3 (1)** | All 42 expected attack detections still fire |
 
 ---
 

@@ -1,0 +1,5 @@
+[user]
+	name = Lab Developer
+	email = dev@lab.test
+[init]
+	defaultBranch = main

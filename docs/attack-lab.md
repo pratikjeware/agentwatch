@@ -15,7 +15,10 @@ uv run agentwatch scenario run --check   # CI: fail on regressions or a stale re
 The latest results are in the [coverage report](scenarios/coverage.md); the
 scenarios themselves are described in the [scenario catalogue](scenarios/index.md).
 Design choices are recorded in
-[ADR 0021](decisions/0021-attack-lab-sandbox-and-strace-sensor.md).
+[ADR 0021](decisions/0021-attack-lab-sandbox-and-strace-sensor.md). The
+same sandbox also runs the M6 benign sessions, which measure false
+positives instead of detections ([benign baseline](benign.md)); for them the
+image carries Node.js, npm and `python3.12-venv`.
 
 !!! danger "Lab only"
     The lab's MCP servers and pages are malicious on purpose. They are

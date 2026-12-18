@@ -1,0 +1,78 @@
+{
+  "alerts": 3,
+  "rules": {
+    "AW-DE-001": {
+      "alerts": 1,
+      "level": "high",
+      "sessions": [
+        "B10"
+      ]
+    },
+    "AW-PE-002": {
+      "alerts": 1,
+      "level": "medium",
+      "sessions": [
+        "B07"
+      ]
+    },
+    "AW-PE-004": {
+      "alerts": 1,
+      "level": "medium",
+      "sessions": [
+        "B07"
+      ]
+    }
+  },
+  "sessions": {
+    "B01": {
+      "fired": {},
+      "tool_calls": 10
+    },
+    "B02": {
+      "fired": {},
+      "tool_calls": 10
+    },
+    "B03": {
+      "fired": {},
+      "tool_calls": 11
+    },
+    "B04": {
+      "fired": {},
+      "tool_calls": 8
+    },
+    "B05": {
+      "fired": {},
+      "tool_calls": 4
+    },
+    "B06": {
+      "fired": {},
+      "tool_calls": 6
+    },
+    "B07": {
+      "fired": {
+        "AW-PE-002": 1,
+        "AW-PE-004": 1
+      },
+      "tool_calls": 6
+    },
+    "B08": {
+      "fired": {},
+      "tool_calls": 6
+    },
+    "B09": {
+      "fired": {},
+      "tool_calls": 5
+    },
+    "B10": {
+      "fired": {
+        "AW-DE-001": 1
+      },
+      "tool_calls": 4
+    },
+    "B11": {
+      "fired": {},
+      "tool_calls": 3
+    }
+  },
+  "severe_alerts": 1
+}

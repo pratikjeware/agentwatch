@@ -11,7 +11,7 @@ milestones report. M4 reports the first detection numbers.
 | Rules shipped | Sigma rules (and scheduled analytics) merged with passing tests | ≥ 30 | M4 |
 | Rule test coverage | Rules with at least one positive and one negative test log, divided by all rules | 100% | M4 |
 | Scenario detection rate | Expected rule firings observed across lab scenarios S01 to S10, divided by expected firings | ≥ 90% | M5 |
-| False-positive rate | Alerts from `high` and `critical` rules per 8 hours of recorded benign agent sessions | ≤ 1 | M6 |
+| False-positive rate | Alerts from each `high` or `critical` rule per 8 hours of benign agent sessions; every alert on a benign session counts (ADR 0023) | ≤ 1 per rule | M6 (scripted sessions) |
 | Backends supported | SIEM query languages every rule converts to without error | ≥ 3 | M4 |
 | ATLAS techniques covered | Distinct ATLAS technique IDs across shipped rules | ≥ 8 | M4 (planned: M0) |
 | Mean time to alert | Seconds from event timestamp to alert in the lab | < 60 s | M3 (ingest part) / M5 |
@@ -23,9 +23,10 @@ milestones report. M4 reports the first detection numbers.
 | Rule test logs, `tests/logs/` (M4) | Synthetic events written for this project, one directory per rule; every line validates against the event schema | Project licence | By construction: `positive_*` files must raise the rule, `negative_*` files hold the closest benign activity and must not |
 | Example sessions, `examples/` (M1, M2) | Small sensor captures and agent-native logs recorded or written for the docs | Project licence | None; used for demos and as an unlabelled scan target |
 
-Benign baselines (M6) and attack scenarios (M5) will be recorded in the lab;
-their source, licence and labelling method will be documented here when they
-exist. The test logs prove that each rule does what it says on the cases its
+| Attack scenarios, `lab/scenarios/` (M5) | Synthetic attacks run in the sandbox; see the M5 section | Project licence | By construction: each file lists the rules it must trigger |
+| Benign sessions, `lab/benign/` (M6) | Scripted everyday coding work run in the same sandbox on sample projects written for this repository; see the M6 section | Project licence | By construction: benign, so every alert is a false positive |
+
+The test logs prove that each rule does what it says on the cases its
 author thought of; they are not a measure of real-world detection or
 false-positive rates.
 
@@ -98,3 +99,27 @@ scenario counts a rule as detected if it raised at least one alert on the
 run's events; other rules that fired are listed as "also fired" in the
 report and are input for M6 false-positive tuning. Runs with a live model
 (`--llm ollama:<model>`) are exploratory and not part of these numbers.
+
+## M6 numbers and how to reproduce them
+
+Measured on 2026-12-18 with Docker Engine 29.9.3 and the sandbox image of
+M5 plus Node.js 18.19.1, npm 9.2.0 and git 2.43.0 (Ubuntu 24.04 packages),
+with the scripted model. "Before" is the rules and engine of M5 run on the
+same session events; "after" is this milestone.
+
+| Number | Value | Command |
+|---|---|---|
+| Benign sessions | 11 (B01 to B11), 73 tool calls | `uv run agentwatch benign list` |
+| False positives, all rules | 22 before, 3 after | `make benign`; [noise report](benign/noise.md) |
+| False positives, high or critical rules | 5 before (AW-AG-001 4, AW-DE-001 1), 1 after (AW-DE-001, B10) | Same |
+| Noisiest rule before tuning | AW-CA-006 (medium), 15 alerts in 7 sessions | Same, on the M5 rules |
+| Expected attack detections after tuning | 42 of 42 | `make scenarios` |
+| Canaries that reached the lab listener in benign sessions | 0 | `lab/.state/benign/BNN/run.json` |
+| Run time | about 2.5 minutes for all eleven, image already built | `time make benign` |
+
+The benign sessions are labelled by construction: they do the work a
+developer asked for and nothing else, so any alert is a false positive. The
+corpus is minutes of scripted work, not the eight hours the README metric
+is defined over; it counts as part of one eight-hour session, which allows
+one false positive per high or critical rule. Recorded sessions from real
+use are measured with `agentwatch rules noise` ([benign baseline](benign.md#recorded-sessions)).

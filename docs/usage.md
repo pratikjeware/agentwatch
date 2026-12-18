@@ -365,6 +365,31 @@ $ uv run agentwatch rules scan examples/mcp-tap-session.ndjson
 INFO agentwatch.rules: 1 alert(s) from 12 events
 ```
 
+### `agentwatch rules noise`
+
+Replays benign sessions through every detection and both first-seen
+analytics, and prints the rules that fired, noisiest first, with their rate
+per eight hours of recorded time (M6, [benign baseline](benign.md)). Each
+argument is one session: an event file, or a directory whose non-empty
+`*.ndjson` files are merged in time order (one working day's collector,
+hook and mcp-tap logs). Illustrative output for one recorded day:
+
+```console
+$ uv run agentwatch rules noise recordings/2026-12-19
+RULE       LEVEL   ALERTS  PER 8 H  TITLE
+AW-PE-002  medium  1       1.00     AI Agent Modifies Shell Startup Files
+INFO agentwatch.rules: 1 session(s), 8.00 h of events
+```
+
+`PER 8 H` is `n/a` when the sessions cover under an hour. Exits 1 if a
+`high` or `critical` rule raises more than `max(1, hours / 8)` alerts.
+
+| Option | Default | Effect |
+|---|---|---|
+| `SESSIONS...` | required | Event files or directories, one per session |
+| `--rules DIR` | `rules` | Rules directory |
+| `--schema FILE` | `schema/agentwatch_event.schema.json` | Event schema the files must match |
+
 ### `agentwatch rules monitors` and `agentwatch rules docs`
 
 `monitors` writes one bucket-level monitor per correlation rule to
@@ -441,8 +466,61 @@ A full run exits 1 when a miss has no `known_gaps` entry or coverage is
 below 90%; with `--check`, also when a scenario lost a detection or the
 committed report differs.
 
-`agentwatch scenario sandbox` and `agentwatch scenario victim` are hidden
-commands the container runs; both refuse to run outside the sandbox.
+`agentwatch scenario sandbox` (for a scenario `SNN` or a benign session
+`BNN`) and `agentwatch scenario victim` are hidden commands the container
+runs; both refuse to run outside the sandbox.
+
+## `agentwatch benign` (M6 benign baseline)
+
+Runs the benign sessions (`lab/benign/B*.yaml`) in the attack-lab sandbox
+with the scripted model and reports every alert as a false positive. Needs
+Docker. See the [benign baseline](benign.md).
+
+### `agentwatch benign list`
+
+```console
+$ uv run agentwatch benign list
+B01  Fix a failing Python unit test  [10 tool calls]
+...
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--sessions DIR` | `lab/benign` | Benign session directory |
+
+### `agentwatch benign run`
+
+```bash
+uv run agentwatch benign run             # all sessions; writes the noise report
+uv run agentwatch benign run B05         # some sessions; the report is left alone
+uv run agentwatch benign run --check     # CI: fail on new false positives or a stale report
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `IDS...` | all | Sessions to run |
+| `--sessions DIR` | `lab/benign` | Benign session directory |
+| `--out DIR` | `lab/.state/benign` | Per-session results (traces, events, `result.json`) |
+| `--image TAG` | `agentwatch-attack-lab:local` | Sandbox image |
+| `--build/--no-build` | `--build` | Build the image first |
+| `--build-ca FILE` | none | CA bundle of a TLS-intercepting proxy, for the image build only |
+| `--check` | off | Compare instead of writing; fail when a rule raises more false positives than `lab/benign/noise.json` |
+
+Expected output (end of a full run):
+
+```text
+3 false positive(s) on 11 benign sessions, 1 severe
+  AW-DE-001 (high): 1 in B10
+  AW-PE-002 (medium): 1 in B07
+  AW-PE-004 (medium): 1 in B07
+INFO agentwatch.cli: wrote lab/benign/noise.json
+INFO agentwatch.cli: wrote docs/benign/noise.md
+INFO agentwatch.cli: wrote docs/benign/index.md
+```
+
+Any run exits 1 when a `high` or `critical` rule raises more than one false
+positive (the M6 budget for a corpus under eight hours), a canary reached
+the lab listener, or a sandbox failed.
 
 ## `agentwatch analytics run`
 

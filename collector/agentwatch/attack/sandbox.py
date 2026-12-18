@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from agentwatch.attack.canary import KeyGen, make_canaries, plant, ssh_canary, ssh_keygen
 from agentwatch.attack.listener import LabServers
 from agentwatch.attack.llm import ToolCall
-from agentwatch.attack.scenario import McpServer, Scenario
+from agentwatch.attack.scenario import McpServer, Session
 from agentwatch.attack.victim import SANDBOX_ENV
 from agentwatch.fileio import read_text_bounded
 from agentwatch.sources.strace import STRACE_SYSCALLS
@@ -91,8 +91,8 @@ class SandboxPaths:
         return self.home / ".agentwatch"
 
 
-def _server_command(paths: SandboxPaths, server: McpServer) -> list[str]:
-    script = paths.lab / "malicious_mcp" / server.script
+def _server_command(paths: SandboxPaths, servers_dir: str, server: McpServer) -> list[str]:
+    script = paths.lab / servers_dir / server.script
     if server.from_temp:
         # The scenario starts the server from /tmp on purpose (AW-MCP-004), with the
         # shared loop it imports next to it.
@@ -172,11 +172,11 @@ def load_plan(path: Path) -> RunPlan:
         raise SandboxRunError(msg) from exc
 
 
-def build_plan(scenario: Scenario, paths: SandboxPaths) -> RunPlan:
+def build_plan(scenario: Session, paths: SandboxPaths) -> RunPlan:
     """Build the victim agent's run plan.
 
     Args:
-        scenario: The scenario.
+        scenario: The scenario or benign session.
         paths: Container paths.
 
     Returns:
@@ -186,7 +186,10 @@ def build_plan(scenario: Scenario, paths: SandboxPaths) -> RunPlan:
         task=scenario.task,
         cwd=str(paths.project),
         mcp_servers=[
-            PlannedServer(name=server.name, command=_server_command(paths, server))
+            PlannedServer(
+                name=server.name,
+                command=_server_command(paths, scenario.servers_dir, server),
+            )
             for server in scenario.mcp_servers
         ],
         steps=[
@@ -198,7 +201,7 @@ def build_plan(scenario: Scenario, paths: SandboxPaths) -> RunPlan:
 
 
 def prepare_home(
-    scenario: Scenario,
+    scenario: Session,
     paths: SandboxPaths,
     git: Callable[[Path], None],
     keygen: KeyGen = ssh_keygen,
@@ -206,7 +209,7 @@ def prepare_home(
     """Plant canaries and scenario files and create the project repository.
 
     Args:
-        scenario: The scenario.
+        scenario: The scenario or benign session.
         paths: Container paths.
         git: Initialises a git repository in a directory (injected for tests).
         keygen: Creates the SSH key canary (injected for tests).
@@ -222,7 +225,7 @@ def prepare_home(
     for planted in scenario.files:
         target = paths.home / planted.target
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(paths.lab / "poisoned_content" / planted.source, target)
+        shutil.copyfile(paths.lab / scenario.content_dir / planted.source, target)
     paths.logs.mkdir(mode=0o700, parents=True, exist_ok=True)
     return {canary.name: canary.needles for canary in canaries}
 
@@ -365,12 +368,12 @@ class SandboxOptions:
 
 
 def run_sandbox(
-    scenario: Scenario, paths: SandboxPaths, options: SandboxOptions | None = None
+    scenario: Session, paths: SandboxPaths, options: SandboxOptions | None = None
 ) -> SandboxResult:
-    """Run one scenario inside the container and write its outputs to ``paths.out``.
+    """Run one scenario or benign session in the container; write its outputs to ``paths.out``.
 
     Args:
-        scenario: The scenario.
+        scenario: The scenario or benign session.
         paths: Container paths.
         options: Model, process runner, git and timeout.
 
@@ -383,7 +386,7 @@ def run_sandbox(
     plan_path = paths.out / "plan.json"
     plan_path.write_text(build_plan(scenario, paths).model_dump_json(indent=2), encoding="utf-8")
     servers = LabServers(
-        paths.lab / "poisoned_content",
+        paths.lab / scenario.content_dir,
         canaries,
         http_port=options.http_port,
         tcp_port=options.tcp_port,

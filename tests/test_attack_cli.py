@@ -79,13 +79,32 @@ def test_sandbox_runs_the_scenario(
 
 
 @pytest.mark.usefixtures("inside_sandbox")
+def test_sandbox_runs_a_benign_session(
+    repo_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = SandboxPaths(lab=repo_root / "lab", home=tmp_path / "home", out=tmp_path / "out")
+    seen: list[Any] = []
+
+    def fake_run(session: Any, _paths: SandboxPaths, _options: SandboxOptions) -> Any:
+        seen.append(session)
+        return SandboxResult(session.id, 0, 1.0)
+
+    monkeypatch.setattr(attack_cli, "SandboxPaths", lambda: paths)
+    monkeypatch.setattr(attack_cli, "run_sandbox", fake_run)
+    out = runner.invoke(app, ["scenario", "sandbox", "B02"])
+    assert out.exit_code == 0, out.output
+    assert type(seen[0]).__name__ == "BenignSession"
+    assert seen[0].id == "B02"
+
+
+@pytest.mark.usefixtures("inside_sandbox")
 def test_sandbox_needs_exactly_one_scenario_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(attack_cli, "SandboxPaths", lambda: SandboxPaths(lab=tmp_path))
     out = runner.invoke(app, ["scenario", "sandbox", "S77"])
     assert out.exit_code == 1
-    assert "no single scenario file for 'S77'" in out.stderr
+    assert "no single scenario or session file for 'S77'" in out.stderr
 
 
 @pytest.mark.usefixtures("inside_sandbox")

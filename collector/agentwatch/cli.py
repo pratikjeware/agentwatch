@@ -37,6 +37,7 @@ from typing import Annotated, Literal, TextIO
 import typer
 
 from agentwatch import __version__
+from agentwatch.attack.benign_cli import benign_app
 from agentwatch.attack.cli import scenario_app
 from agentwatch.backlog import BacklogError, Rule, load_backlog, parse_backlog_file
 from agentwatch.catalog import Catalog, CatalogError
@@ -108,6 +109,7 @@ mappings_app = typer.Typer(help="Maintain the pinned ATT&CK/ATLAS catalogue.", n
 schema_app = typer.Typer(help="Export and check the common event schema.", no_args_is_help=True)
 app.add_typer(analytics_app, name="analytics")
 app.add_typer(backlog_app, name="backlog")
+app.add_typer(benign_app, name="benign")
 app.add_typer(hook_app, name="hook")
 app.add_typer(lab_app, name="lab")
 app.add_typer(mappings_app, name="mappings")
