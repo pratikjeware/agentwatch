@@ -39,17 +39,19 @@ doing their own housekeeping:
 
 ## Consequences
 
-- The agent's Bash tool still alerts on the same read. Claude Code runs a
-  Bash tool command as the user's shell with `-c -l` and a wrapper that
-  sources a shell snapshot and chains commands with `&&`
-  (`positive_bash_tool_shell_reads_token`), and the hook event of the tool
-  call matches as before.
+- The agent's Bash tool still alerts on the same read. Its tool call
+  matches AW-CA-003 from the hook event, whatever the process tree looks
+  like. On the process side, Claude Code runs a Bash tool command through
+  a wrapper that sources a shell snapshot and chains commands with `&&`
+  (observed in Claude Code 2.x; `positive_bash_tool_shell_reads_token`),
+  which the chaining check keeps out of the exclusion.
 - A newline separates commands in `sh -c` too, but it is not in the
   chaining list: a Sigma value with a newline breaks the one-query-per-line
   output of `scripts/convert_all.sh`, and the rule set uses no regular
-  expressions. Only the agent root itself can start a depth-1 `sh -c`, and
-  the Bash tool's wrapper always holds `&&`, so a prompt-injected agent
-  cannot reach this gap without replacing the agent binary.
+  expressions. Only the agent root itself can start a depth-1 `sh -c`; an
+  injected agent goes through the Bash tool, whose hook event alerts
+  regardless. Re-check the wrapper's form when Claude Code changes how it
+  runs shell commands.
 - A server entry that the desktop app's own root process writes is out of
   AW-PE-005's scope, as for Claude Code (ADR 0024); MCP servers and
   shells it starts are children and still alert.
